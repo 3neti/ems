@@ -30,6 +30,7 @@ input layout is:
 {EMS_POP_ROOT}/{election-id}/{snapshot-hash}/snapshot.json
 {EMS_RULES_ROOT}/{election-id}/rules.json
 {EMS_CANDIDATE_ROOT}/{election-id}/candidates.json
+{EMS_REFERENCE_ROOT}/philippine-geography/{version}/dataset.json
 {EMS_OBT_ROOT}/{election-id}/obt.json
 ```
 

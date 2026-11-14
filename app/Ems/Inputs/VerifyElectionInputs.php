@@ -9,6 +9,7 @@ use LBHurtado\ElectionRules\Domain\ContestRule;
 use LBHurtado\ElectionRules\Domain\ElectionRules;
 use LBHurtado\ProjectOfPrecincts\Application\ApprovedProjectOfPrecincts;
 use LBHurtado\ProjectOfPrecincts\Infrastructure\Storage\FilesystemProjectOfPrecinctsSnapshotRepository;
+use LBHurtado\PhilippineReferenceData\Infrastructure\JsonReferenceDatasetRepository;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
 
@@ -23,6 +24,8 @@ final class VerifyElectionInputs
         $rulesData = $this->readJson((string) config('ems.rules_root') . "/{$electionId}/rules.json");
         $candidateData = $this->readJson((string) config('ems.candidate_root') . "/{$electionId}/candidates.json");
         $obt = $this->readJson((string) config('ems.obt_root') . "/{$electionId}/obt.json");
+        $reference = (new JsonReferenceDatasetRepository((string) config('ems.reference_root')))->find((string) config('ems.reference_dataset'), (string) config('ems.reference_version'))
+            ?? throw new RuntimeException('Configured geographic reference dataset is missing.');
         if (($rulesData['election_id'] ?? null) !== $electionId || ($candidateData['election_id'] ?? null) !== $electionId || ($obt['election_id'] ?? null) !== $electionId) throw new RuntimeException('Input election identity mismatch.');
 
         $rules = new ElectionRules($electionId, array_map(static fn (array $item): ContestRule => new ContestRule($item['contest_code'], $item['title'], (int) $item['maximum_selections'], array_values($item['candidate_codes'] ?? []), $item['scope'] ?? 'national', (int) ($item['display_order'] ?? 0)), $rulesData['contests'] ?? []), $rulesData['scope'] ?? 'national', $rulesData['schema_version'] ?? 'election-rules.v1');
@@ -34,7 +37,7 @@ final class VerifyElectionInputs
         $ballotStyleId = (string) ($obt['ballot_style_id'] ?? '');
         if ($ballotStyleId === '') throw new RuntimeException('OBT manifest must contain ballot_style_id.');
 
-        return new VerifiedElectionInputs($electionId, $pop, $rules, $candidates, $obtHash, $ballotStyleId);
+        return new VerifiedElectionInputs($electionId, $pop, $rules, $candidates, $obtHash, $ballotStyleId, $reference);
     }
 
     /** @return array<string, mixed> */

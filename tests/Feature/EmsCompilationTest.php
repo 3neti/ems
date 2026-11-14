@@ -25,8 +25,10 @@ function emsFixture(): array
     $rulesRoot = $root . '/rules';
     $candidateRoot = $root . '/candidates';
     $obtRoot = $root . '/obt';
+    $referenceRoot = $root . '/reference';
     $outputRoot = $root . '/output';
     foreach ([$rulesRoot, $candidateRoot, $obtRoot] as $path) File::makeDirectory($path . '/TEST', 0770, true);
+    File::makeDirectory($referenceRoot . '/philippine-geography/2026.3', 0770, true);
 
     $source = new SourceRowReferenceDto('TEST', 2);
     $cluster = new ClusteredPrecinctDto('CP-001', [new PrecinctDto('P-001', 'CP-001', $source)], 100, PollingPlaceDto::derived('School A', 'TEST', 'P-001'), $source);
@@ -40,7 +42,8 @@ function emsFixture(): array
     File::put($rulesRoot . '/TEST/rules.json', json_encode($rules, JSON_THROW_ON_ERROR));
     File::put($candidateRoot . '/TEST/candidates.json', json_encode($candidates, JSON_THROW_ON_ERROR));
     File::put($obtRoot . '/TEST/obt.json', json_encode($obt, JSON_THROW_ON_ERROR));
-    config(['ems.election_id' => 'TEST', 'ems.pop_root' => $popRoot, 'ems.rules_root' => $rulesRoot, 'ems.candidate_root' => $candidateRoot, 'ems.obt_root' => $obtRoot, 'ems.output_root' => $outputRoot]);
+    File::put($referenceRoot . '/philippine-geography/2026.3/dataset.json', json_encode(['package_type' => 'philippine-reference-dataset', 'schema_version' => 'reference-dataset.v1', 'metadata' => ['dataset' => 'philippine-geography', 'version' => '2026.3', 'authority' => 'PSA', 'status' => 'official_derived', 'sourceReference' => 'synthetic', 'sourceSha256' => str_repeat('3', 64), 'retrievedAt' => '2026-01-01T00:00:00+08:00', 'license' => 'test'], 'records' => []], JSON_THROW_ON_ERROR));
+    config(['ems.election_id' => 'TEST', 'ems.pop_root' => $popRoot, 'ems.rules_root' => $rulesRoot, 'ems.candidate_root' => $candidateRoot, 'ems.reference_root' => $referenceRoot, 'ems.reference_dataset' => 'philippine-geography', 'ems.reference_version' => '2026.3', 'ems.obt_root' => $obtRoot, 'ems.output_root' => $outputRoot]);
 
     return compact('root', 'snapshot', 'outputRoot');
 }
