@@ -3,6 +3,7 @@
 use App\Http\Controllers\EmsCompilationController;
 use App\Http\Controllers\EmsObtController;
 use App\Http\Controllers\EmsOperatorController;
+use App\Http\Controllers\EmsRehearsalController;
 use App\Http\Controllers\EmsWorkspaceController;
 use App\Http\Middleware\EmsOperatorGate;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,9 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
     Route::post('/operator/logout', [EmsOperatorController::class, 'logout'])->name('operator.logout');
     Route::middleware(EmsOperatorGate::class)->group(function (): void {
         Route::get('/workspace', [EmsWorkspaceController::class, 'index'])->name('workspace');
+        Route::get('/workspace/rehearsal', [EmsRehearsalController::class, 'show'])->name('workspace.rehearsal');
+        Route::post('/workspace/rehearsal', [EmsRehearsalController::class, 'advance'])->name('workspace.rehearsal.advance');
+        Route::get('/workspace/rehearsal/return', [EmsRehearsalController::class, 'electionReturn'])->name('workspace.rehearsal.return');
         Route::get('/workspace/revisions/{id}/reference-ballot', [EmsWorkspaceController::class, 'referenceBallot'])->whereUuid('id')->name('workspace.reference-ballot');
         Route::get('/workspace/revisions/{id}/reference-demo/{run}', [EmsWorkspaceController::class, 'referenceDemoPdf'])->whereUuid(['id', 'run'])->name('workspace.reference-demo');
         Route::post('/workspace/revisions/{id}/designs', [EmsWorkspaceController::class, 'saveDesign'])->whereUuid('id')->name('workspace.designs.save');

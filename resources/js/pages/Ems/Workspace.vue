@@ -26,6 +26,7 @@ const errors = computed(() => ({ ...create.errors, ...upload.errors, ...validate
         <div class="layout">
             <aside>
                 <h2>Working revisions</h2>
+                <Link v-if="election === '2025NLE'" href="/ems/workspace/rehearsal">Precinct rehearsal: Sinipian</Link>
                 <p v-if="!revisions.length">No working revisions.</p>
                 <nav><Link v-for="revision in revisions" :key="revision.id" :href="`/ems/workspace?revision=${revision.id}`" :class="{ active: selected?.id === revision.id }">{{ revision.number }}. {{ revision.title }}<small>{{ revision.state }} / v{{ revision.version }}</small></Link></nav>
                 <details v-if="administrator" :open="!revisions.length"><summary>New working revision</summary><form @submit.prevent="create.post('/ems/workspace/revisions')">

@@ -1,5 +1,32 @@
 # EMS Implementation Status
 
+## Sinipian Ceremony Replay
+
+The named Election Workspace presents the verified 565-voter historical
+rehearsal as a read-only seven-step replay. Voting displays attendance and
+issuance events, not candidate totals. After Close Polls, operators can play,
+pause, step, or fast-forward through the verified scan records. The verified
+Election Return opens only at the last step and is checked against its
+recorded PDF hash. Playback does not repeat any real ceremony or rescan PDFs.
+
+The local mount `storage/app/ems/rehearsals/sinipian` contains `fts` and
+`full` links to the verified runs. No approved OBT, package, or source
+evidence is modified. The mounted HTTP walkthrough and frontend build
+passed. Signed-in Chrome acceptance confirmed no candidate totals during
+Voting, working Play/Pause/Next event after Close Polls, all 566 scan events
+and 251 tally rows, and successful opening of the verified return PDF.
+
+## Precinct Rehearsal: Strict Scan Reconciliation
+
+ADR-0006 adds a separate ballot-pdf scan path. It verifies the signed close
+certificate against the ledger's committed closure, then verifies the QR
+read from each saved PDF against the authenticated acceptance manifest.
+Manifest text cannot stand in for a missing scan. Real Ed25519 ballot QR
+read-back passed with a synthetic PDF, including duplicate, missing QR,
+unaccepted scan, and conflicting artifact checks. The existing generic
+verifier is unchanged. The full-face voter/return PDF round trip and full
+turnout run subsequently passed; EMS replays their verified evidence.
+
 ## Revision-Scoped Historical Inputs
 
 Named revisions can choose the registered Sinipian historical demonstration

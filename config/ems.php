@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'sinipian_rehearsal_root' => storage_path('app/ems/rehearsals/sinipian'),
     'access_mode' => env('EMS_ACCESS_MODE', 'legacy'),
     'electoral_source_root' => env('EMS_ELECTORAL_SOURCE_ROOT', storage_path('app/ems-inputs/electoral-sources')),
     'obt_review_root' => env('EMS_OBT_REVIEW_ROOT', storage_path('app/ems/obt-reviews')),
