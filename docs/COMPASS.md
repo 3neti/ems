@@ -58,17 +58,21 @@ alone does not establish delivery destinations or canvassing jurisdiction.
 
 ## Current Baseline
 
-ADR-0004 adds an isolated Sinipian full-face demo and synchronized reference
-comparison. Both pages passed Safari verification. Next: run the structured
-approval and package workflow with independently reviewed electoral inputs.
+ADR-0004 adds a Sinipian full-face demo and synchronized reference comparison.
+Both pages passed Safari verification. An isolated named revision generated
+the same full-face PDF, verified 254 controls across nine contests, recorded
+`approved_demo`, and bound 0066A, 0067A and 0068A to that exact PDF.
+Next: make the same historical workflow available in the live workspace
+after resolving revision-scoped input selection in ADR-0005. Independently
+reviewed electoral inputs remain a separate acceptance gate.
 
 2026-11-17: extracted structured BDT `santa-teresita-a4` v1.0.0 into ballot-pdf.
 Existing EMS generation actions now apply the versioned design and bind its hash
 in new OBT review bundles. Names are fixed; candidate controls remain interactive.
 The named workspace requires explicit selection of a bundled design version
 before OBT generation. Administrators can save palette-only edits as new
-versions under ADR-0003 without changing earlier OBTs. Next: exercise the editor
-in browser acceptance, then use reviewed electoral inputs. PDF/raster-backed
+versions under ADR-0003 without changing earlier OBTs. Administrator browser
+acceptance passed. PDF/raster-backed
 authoring remains deferred. No official approval is
 implied by the prototype BDT version.
 

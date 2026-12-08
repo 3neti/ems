@@ -1,0 +1,23 @@
+<?php
+
+use App\Ems\Obt\RenderFullFaceReviewedDemo;
+use LBHurtado\BallotPdf\Domain\Obt\ObtDefinition;
+
+it('rejects wrong full-face widget identities, pages, limits and non-demo use', function (): void {
+    $candidates = array_map(fn ($index) => ['code' => 'DEMO-'.$index, 'name' => 'Demo '.$index], range(1, 254));
+    $contest = ['contest_id' => 'SANTA-TERESITA-PARTY_LIST', 'title' => 'Party List', 'maximum_selections' => 1, 'candidates' => $candidates];
+    $definition = new ObtDefinition('2025NLE', 'DEMO-STYLE', 'Demo', [$contest]);
+    $mapping = ['cluster_id' => '10270021', 'fields' => array_map(fn ($candidate) => [
+        'contest_id' => $contest['contest_id'], 'candidate_code' => $candidate['code'],
+        'field_name' => 'choice_'.hash('sha256', $candidate['code']), 'maximum_selections' => 1, 'page' => 2,
+    ], $candidates)];
+
+    RenderFullFaceReviewedDemo::assertMapping($definition, $mapping);
+    foreach (['field_name' => 'wrong', 'maximum_selections' => 2, 'page' => 1] as $key => $value) {
+        $changed = $mapping;
+        $changed['fields'][0][$key] = $value;
+        expect(fn () => RenderFullFaceReviewedDemo::assertMapping($definition, $changed))->toThrow(RuntimeException::class, 'mapping differs');
+    }
+    $official = new ObtDefinition('2025NLE', 'DEMO-STYLE', 'Demo', [$contest], false);
+    expect(fn () => RenderFullFaceReviewedDemo::assertMapping($official, $mapping))->toThrow(RuntimeException::class, 'limited');
+});

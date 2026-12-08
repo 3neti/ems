@@ -1,5 +1,17 @@
 # EMS Implementation Status
 
+## Sinipian Full-Face Approval and Package Binding
+
+The isolated named historical run generated the full-face OBT for cluster
+10270021 after matching all nine validated contests against the pinned
+reference dataset. The scenario verified both pages, 254 unchecked controls,
+and deterministic rendering. EMS checked widget identities, limits, and
+page assignments, recorded `approved_demo`, and compiled 0066A, 0067A and
+0068A. Each persisted package binds the full-face PDF hash
+`6f852149f41feec9c0c98896eb935761e1e60b5dd85eea89e82efa7f37da43e0`.
+Original approved bundle hashes were unchanged. The live workspace demo
+remains preview-only. EMS tests: 98 passed; qpdf structural check passed.
+
 ## Sinipian Full-Face Demo Generation
 
 ADR-0004 registers BDT-2025-NATIONAL-ELECTIONS v1.0.0 in the named workspace

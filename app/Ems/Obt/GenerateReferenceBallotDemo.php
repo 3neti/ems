@@ -78,6 +78,11 @@ final class GenerateReferenceBallotDemo
 
     private function directory(string $revisionId, string $run): string
     {
-        return storage_path('app/ems/reference-demo-runs/'.$revisionId.'/'.$run);
+        return rtrim((string) config('ems.reference_demo.run_root', storage_path('app/ems/reference-demo-runs')), '/').'/'.$revisionId.'/'.$run;
+    }
+
+    public function mapping(string $revisionId, string $run): array
+    {
+        return json_decode(file_get_contents($this->directory($revisionId, $run).'/'.self::CASE_ID.'-mapping.json'), true, 512, JSON_THROW_ON_ERROR);
     }
 }

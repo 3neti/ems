@@ -11,9 +11,11 @@ final readonly class GenerateJurisdictionObt
     public function __construct(private ObtRenderer $renderer, private BallotDesignApplier $designs) {}
 
     /** Publishes a review bundle only; never approves or commissions it. */
-    public function execute(ResolvedObtStyle $style, string $directory, array $reviewFiles = []): array
+    public function execute(ResolvedObtStyle $style, string $directory, array $reviewFiles = [], ?RenderFullFaceReviewedDemo $fullFace = null): array
     {
-        $style = $this->designs->execute($style);
+        if ($fullFace === null) {
+            $style = $this->designs->execute($style);
+        }
         foreach ($reviewFiles as $name => $bytes) {
             if (! in_array($name, ['source.json', 'review-request.json'], true) || ! is_string($bytes)) {
                 throw new \InvalidArgumentException('Unsupported review artifact.');
@@ -22,13 +24,14 @@ final readonly class GenerateJurisdictionObt
         if (file_exists($directory)) {
             throw new \RuntimeException('OBT output directory already exists.');
         }
-        $rendered = $this->renderer->render($style->definition);
-        if (($rendered->mapping['bdt'] ?? null) !== $style->definition->design->identity()) {
+        $rendered = ($fullFace ?? $this->renderer)->render($style->definition);
+        $design = $fullFace === null ? $style->definition->design->identity() : (new GenerateReferenceBallotDemo)->choice();
+        if (($rendered->mapping['bdt'] ?? null) !== $design) {
             throw new \RuntimeException('Rendered BDT identity does not match the selected design.');
         }
         if (($rendered->mapping['election_id'] ?? null) !== $style->definition->electionId
             || ($rendered->mapping['ballot_style_id'] ?? null) !== $style->definition->styleId
-            || ($rendered->mapping['profile'] ?? null) !== 'obt-acroform-a4.v1') {
+            || ($rendered->mapping['profile'] ?? null) !== ($fullFace === null ? 'obt-acroform-a4.v1' : RenderFullFaceReviewedDemo::PROFILE)) {
             throw new \RuntimeException('Rendered mapping context differs from resolved ballot context.');
         }
         $expected = [];
@@ -42,7 +45,10 @@ final readonly class GenerateJurisdictionObt
             throw new \RuntimeException('Rendered field mapping differs from resolved ballot content.');
         }
         $manifest = ['schema_version' => 'ems-obt-review.v1', 'status' => 'generated_review_required', 'ballot_style_id' => $style->definition->styleId, 'demonstration' => $style->definition->demonstration, 'inputs' => $style->evidence, 'obt_sha256' => $rendered->pdfHash(), 'mapping_sha256' => $rendered->mappingHash()];
-        $manifest['bdt'] = $style->definition->design->identity();
+        $manifest['bdt'] = $design;
+        if ($fullFace !== null) {
+            $manifest['profile'] = RenderFullFaceReviewedDemo::PROFILE;
+        }
         $parent = dirname($directory);
         if (! is_dir($parent) && ! mkdir($parent, 0770, true)) {
             throw new \RuntimeException('Cannot create OBT output parent.');

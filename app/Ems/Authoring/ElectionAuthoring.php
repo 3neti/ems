@@ -4,6 +4,7 @@ namespace App\Ems\Authoring;
 
 use App\Ems\Contracts\ElectionSourceVerifier;
 use App\Ems\Contracts\JurisdictionStyleResolver;
+use App\Ems\Obt\GenerateReferenceBallotDemo;
 use App\Ems\Obt\ReviewObtWorkflow;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -92,9 +93,9 @@ final readonly class ElectionAuthoring
         });
     }
 
-    public function generate(User $user, string $id, ?BallotDesignTemplate $design = null): string
+    public function generate(User $user, string $id, ?BallotDesignTemplate $design = null, bool $fullFaceDemo = false): string
     {
-        [$revision, $source, $review, $runId, $bundleId] = DB::transaction(function () use ($user, $id, $design): array {
+        [$revision, $source, $review, $runId, $bundleId] = DB::transaction(function () use ($user, $id, $design, $fullFaceDemo): array {
             $revision = $this->store->revision($id, true);
             $this->store->authorize($user, $revision->election_code, 'generate');
             if ($revision->state !== 'validated') {
@@ -102,6 +103,9 @@ final readonly class ElectionAuthoring
             }
             $this->assertDependencies($revision);
             $source = $this->store->source($revision);
+            if ($fullFaceDemo && (! $revision->demonstration || $revision->election_code !== '2025NLE' || $source->cluster_id !== '10270021' || $design !== null)) {
+                throw new RuntimeException('Full-face review is available only for the registered historical demonstration.');
+            }
             $review = DB::table('ems_validation_runs')->where('source_id', $source->id)->where('status', 'validated')->first()
                 ?? throw new RuntimeException('Validated source evidence is missing.');
             if (DB::table('ems_generation_runs')->where('revision_id', $id)->whereIn('status', ['generating', 'recovery_required'])->exists()) {
@@ -110,7 +114,7 @@ final readonly class ElectionAuthoring
             $runId = (string) Str::uuid();
             $bundleId = bin2hex(random_bytes(32));
             DB::table('ems_generation_runs')->insert(['id' => $runId, 'revision_id' => $id, 'source_id' => $source->id, 'bundle_id' => $bundleId, 'status' => 'generating', 'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-            $this->store->event($user, $revision->election_code, 'obt.generation_reserved', ['revision_id' => $id, 'run_id' => $runId, 'bundle_id' => $bundleId, 'bdt' => $design?->identity()]);
+            $this->store->event($user, $revision->election_code, 'obt.generation_reserved', ['revision_id' => $id, 'run_id' => $runId, 'bundle_id' => $bundleId, 'bdt' => $fullFaceDemo ? app(GenerateReferenceBallotDemo::class)->choice() : $design?->identity()]);
 
             return [$revision, $source, $review, $runId, $bundleId];
         });
@@ -118,7 +122,7 @@ final readonly class ElectionAuthoring
             $reviewer = User::findOrFail($review->reviewed_by);
             app(ReviewObtWorkflow::class)->generateReviewedSource($source->source_bytes,
                 ['reference' => $source->source_reference, 'version' => $source->source_version, 'sha256' => $source->sha256, 'status' => $revision->demonstration ? 'reviewed_demo' : 'approved', 'reviewer' => $reviewer->name, 'review_reference' => $review->review_reference],
-                $source->cluster_id, $source->label, ['revision_id' => $id, 'revision_sha256' => $this->store->revisionHash($revision), 'source_record_sha256' => $this->store->sourceHash($source), 'revision_version' => (int) $revision->version, 'source_id' => $source->id, 'source_sha256' => $source->sha256, 'run_id' => $runId, 'bundle_id' => $bundleId, 'dependencies' => json_decode($revision->dependencies, true, 512, JSON_THROW_ON_ERROR)], $bundleId, $revision->title, $design);
+                $source->cluster_id, $source->label, ['revision_id' => $id, 'revision_sha256' => $this->store->revisionHash($revision), 'source_record_sha256' => $this->store->sourceHash($source), 'revision_version' => (int) $revision->version, 'source_id' => $source->id, 'source_sha256' => $source->sha256, 'run_id' => $runId, 'bundle_id' => $bundleId, 'dependencies' => json_decode($revision->dependencies, true, 512, JSON_THROW_ON_ERROR)], $bundleId, $revision->title, $design, $fullFaceDemo);
             DB::transaction(function () use ($runId, $user, $revision): void {
                 DB::table('ems_generation_runs')->where('id', $runId)->update(['status' => 'generated', 'updated_at' => now()]);
                 $this->store->event($user, $revision->election_code, 'obt.generated', ['run_id' => $runId]);

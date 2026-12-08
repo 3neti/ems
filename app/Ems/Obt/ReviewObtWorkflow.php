@@ -40,7 +40,7 @@ final readonly class ReviewObtWorkflow
         return $this->generateReviewedSource($source, $review, $cluster, $label);
     }
 
-    public function generateReviewedSource(string $source, array $review, string $cluster, string $label, ?array $binding = null, ?string $id = null, ?string $electionTitle = null, ?BallotDesignTemplate $design = null): string
+    public function generateReviewedSource(string $source, array $review, string $cluster, string $label, ?array $binding = null, ?string $id = null, ?string $electionTitle = null, ?BallotDesignTemplate $design = null, bool $fullFaceDemo = false): string
     {
         foreach (['reference', 'version', 'sha256', 'reviewer', 'review_reference'] as $field) {
             if (! is_string($review[$field] ?? null) || trim($review[$field]) === '') {
@@ -68,7 +68,16 @@ final readonly class ReviewObtWorkflow
             $style = $this->designs->execute($style, $design);
         }
         $id ??= bin2hex(random_bytes(32));
-        $this->generator->execute($style, $this->directory($id), ['source.json' => $source, 'review-request.json' => CanonicalJson::encode($request)]);
+        $renderer = null;
+        if ($fullFaceDemo) {
+            RenderFullFaceReviewedDemo::assertScope($style->definition, $cluster);
+            if ($binding === null || $design !== null) {
+                throw new RuntimeException('Full-face approval requires a named historical revision and the registered design.');
+            }
+            $request['profile'] = RenderFullFaceReviewedDemo::PROFILE;
+            $renderer = new RenderFullFaceReviewedDemo(app(GenerateReferenceBallotDemo::class), $binding['revision_id']);
+        }
+        $this->generator->execute($style, $this->directory($id), ['source.json' => $source, 'review-request.json' => CanonicalJson::encode($request)], $renderer);
 
         return $id;
     }
@@ -96,7 +105,21 @@ final readonly class ReviewObtWorkflow
             && (! isset($style['bdt']) || CanonicalJson::encode($request['bdt']) !== CanonicalJson::encode($manifest['bdt'] ?? null))) {
             throw new RuntimeException('Selected BDT identity does not match the review bundle.');
         }
-        if (isset($style['bdt'])) {
+        if (($request['profile'] ?? null) === RenderFullFaceReviewedDemo::PROFILE) {
+            RenderFullFaceReviewedDemo::assertScope($resolved->definition, $request['cluster_id']);
+            RenderFullFaceReviewedDemo::assertMapping($resolved->definition, $mapping);
+            $identity = CanonicalJson::encode(app(GenerateReferenceBallotDemo::class)->choice());
+            if (! isset($request['authoring']) || isset($style['bdt'])
+                || ($manifest['profile'] ?? null) !== RenderFullFaceReviewedDemo::PROFILE
+                || ($mapping['profile'] ?? null) !== RenderFullFaceReviewedDemo::PROFILE
+                || ($manifest['obt_sha256'] ?? null) !== config('ems.reference_ballot_faces.2025NLE.10270021.sha256')
+                || CanonicalJson::encode($manifest['bdt'] ?? null) !== $identity
+                || CanonicalJson::encode($mapping['bdt'] ?? null) !== $identity) {
+                throw new RuntimeException('Full-face review profile or BDT identity is altered.');
+            }
+        } elseif (isset($request['profile']) || isset($manifest['profile'])) {
+            throw new RuntimeException('Unknown OBT review profile.');
+        } elseif (isset($style['bdt'])) {
             $design = BallotDesignTemplate::fromArray($style['bdt']);
             $resolved = $this->designs->execute($resolved, $design);
             if (CanonicalJson::encode($manifest['bdt'] ?? null) !== CanonicalJson::encode($design->identity())

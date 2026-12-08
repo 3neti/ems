@@ -2,6 +2,14 @@
 
 Status: Accepted; implemented for the local Sinipian demo only
 
+The isolated historical acceptance path can also submit this profile to the
+standard EMS review workflow. The resolved historical contests must match the
+pinned reference dataset exactly in order, labels, IDs, and limits. EMS then
+checks all 254 widget bindings, the page assignments, and the exact reference
+PDF hash before permitting a named demonstration approval. The existing live
+workspace comparison remains preview-only; official eligibility, approval,
+commissioning, and other jurisdictions are out of scope.
+
 ## Problem
 
 EMS cannot select or generate the full Santa Teresita reference-backed face
