@@ -58,6 +58,10 @@ alone does not establish delivery destinations or canvassing jurisdiction.
 
 ## Current Baseline
 
+ADR-0004 adds an isolated Sinipian full-face demo and synchronized reference
+comparison. Both pages passed Safari verification. Next: run the structured
+approval and package workflow with independently reviewed electoral inputs.
+
 2026-11-17: extracted structured BDT `santa-teresita-a4` v1.0.0 into ballot-pdf.
 Existing EMS generation actions now apply the versioned design and bind its hash
 in new OBT review bundles. Names are fixed; candidate controls remain interactive.

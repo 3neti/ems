@@ -1,13 +1,16 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
-const props = defineProps({ election: String, operator: Object, revisions: Array, selected: Object, source: Object, validations: Array, runs: Array, designs: Array, designColors: Array });
+import { computed, ref, watch } from 'vue';
+import PdfPreview from './PdfPreview.vue';
+const props = defineProps({ election: String, operator: Object, revisions: Array, selected: Object, source: Object, validations: Array, runs: Array, designs: Array, designColors: Array, referenceBallot: Object, referenceDemo: Object, referenceDesignHash: String });
 const administrator = computed(() => props.operator.role === 'administrator');
 const reviewer = computed(() => ['administrator', 'reviewer'].includes(props.operator.role));
 const create = useForm({ title: '', election_date: '', languages: ['en'], demonstration: true });
 const upload = useForm({ version: props.selected?.version, source: null, sha256: '', reference: '', source_version: '', cluster_id: '', label: '' });
 const validate = useForm({ version: props.selected?.version, reference: '', confirmed: false });
 const generate = useForm({ design_sha256: '' });
+const comparisonPage = ref(1);
+watch(() => props.referenceDemo?.url, () => { comparisonPage.value = 1; });
 const designEdit = useForm({ parent: '', color: '' });
 watch(() => props.selected?.id, () => generate.reset());
 const logout = useForm({});
@@ -34,6 +37,29 @@ const errors = computed(() => ({ ...create.errors, ...upload.errors, ...validate
             </aside>
             <section v-if="selected" class="details">
                 <h2>{{ selected.title }}</h2><p class="state">{{ selected.state }} / version {{ selected.version }} / {{ selected.election_date }}</p>
+                <section v-if="referenceBallot" class="grid gap-4" :class="{ 'xl:grid-cols-2': referenceDemo }">
+                    <label v-if="referenceBallot.pages" class="xl:col-span-full">
+                        Ballot comparison page
+                        <select v-model.number="comparisonPage" class="ml-2 bg-zinc-800 border border-zinc-500 p-2">
+                            <option v-for="page in referenceBallot.pages" :key="page" :value="page">{{ page }} / {{ referenceBallot.pages }}</option>
+                        </select>
+                    </label>
+                    <div class="min-w-0">
+                        <h3>Reference ballot face</h3>
+                        <p>{{ referenceBallot.label }} · Mounted demonstration reference.</p>
+                        <template v-if="referenceBallot.pages">
+                            <a :href="referenceBallot.url" target="_blank" rel="noopener">Open reference PDF</a>
+                            <img :src="`${referenceBallot.url}?page=${comparisonPage}`" :alt="`Reference ballot page ${comparisonPage}`" class="mt-3 block w-full" />
+                        </template>
+                        <PdfPreview v-else :src="referenceBallot.url" />
+                    </div>
+                    <div v-if="referenceDemo" class="min-w-0">
+                        <h3>Generated full-face demonstration</h3>
+                        <p>Both pages match the mounted reference byte for byte. Not eligible for approval or compilation.</p>
+                        <a :href="referenceDemo.url" target="_blank" rel="noopener">Open generated PDF</a>
+                        <img :src="`${referenceDemo.url}?page=${comparisonPage}`" :alt="`Generated ballot page ${comparisonPage}`" class="mt-3 block w-full" />
+                    </div>
+                </section>
                 <h3>Electoral source</h3>
                 <dl v-if="source"><dt>Reference</dt><dd>{{ source.source_reference }} / {{ source.source_version }}</dd><dt>Cluster</dt><dd>{{ source.cluster_id }}</dd><dt>SHA-256</dt><dd>{{ source.sha256 }}</dd></dl>
                 <p v-else>No source imported.</p>
@@ -55,7 +81,7 @@ const errors = computed(() => ({ ...create.errors, ...upload.errors, ...validate
                         <label>Parent design
                             <select v-model="designEdit.parent" required class="block w-full bg-zinc-800 border border-zinc-500 p-2 mt-2">
                                 <option disabled value="">Select a parent version</option>
-                                <option v-for="design in designs" :key="design.sha256" :value="design.sha256">{{ design.id }} / v{{ design.version }}</option>
+                                <option v-for="design in designs.filter(item => item.sha256 !== referenceDesignHash)" :key="design.sha256" :value="design.sha256">{{ design.id }} / v{{ design.version }}</option>
                             </select>
                         </label>
                         <label>Contest heading color

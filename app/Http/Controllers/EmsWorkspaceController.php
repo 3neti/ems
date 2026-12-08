@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Ems\Authoring\AuthoringStore;
 use App\Ems\Authoring\BallotDesignVersions;
 use App\Ems\Authoring\ElectionAuthoring;
+use App\Ems\Obt\GenerateReferenceBallotDemo;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class EmsWorkspaceController extends Controller
 {
-    public function index(Request $request, AuthoringStore $store, BallotDesignVersions $designs): Response
+    public function index(Request $request, AuthoringStore $store, BallotDesignVersions $designs, GenerateReferenceBallotDemo $demo): Response
     {
         $this->requireNamed($request);
         $election = (string) config('ems.election_id');
@@ -38,7 +39,99 @@ final class EmsWorkspaceController extends Controller
             $runs = DB::table('ems_generation_runs')->where('revision_id', $id)->orderByDesc('created_at')->limit(20)->get();
         }
 
-        return Inertia::render('Ems/Workspace', ['election' => $election, 'operator' => ['name' => $request->user()->name, 'role' => $store->role($request->user(), $election)], 'revisions' => $revisions, 'selected' => $selected, 'source' => $source, 'validations' => $validations, 'runs' => $runs, 'designs' => $designs->choices($election), 'designColors' => array_keys(BallotDesignTemplate::palette())]);
+        $reference = $this->referenceFace($selected, $source);
+        $choices = $designs->choices($election);
+        $fullFace = $this->canGenerateReferenceDemo($selected, $source, $reference);
+        if ($fullFace) {
+            $choices[] = $demo->choice();
+        }
+        $run = $request->query('reference_run');
+        $compared = $fullFace && is_string($run) && $demo->pdf($selected->id, $run, $reference['sha256']) !== null;
+
+        return Inertia::render('Ems/Workspace', ['election' => $election, 'operator' => ['name' => $request->user()->name, 'role' => $store->role($request->user(), $election)], 'revisions' => $revisions, 'selected' => $selected, 'source' => $source, 'validations' => $validations, 'runs' => $runs, 'designs' => $choices, 'referenceDesignHash' => $fullFace ? GenerateReferenceBallotDemo::DESIGN_SHA256 : null, 'designColors' => array_keys(BallotDesignTemplate::palette()),
+            'referenceDemo' => $compared ? ['sha256' => $reference['sha256'], 'url' => route('ems.workspace.reference-demo', ['id' => $selected->id, 'run' => $run], false)] : null,
+            'referenceBallot' => $reference ? ['label' => $reference['label'], 'pages' => count($reference['page_sha256'] ?? []), 'url' => route('ems.workspace.reference-ballot', ['id' => $selected->id], false)] : null]);
+    }
+
+    public function referenceDemoPdf(string $id, string $run, Request $request, AuthoringStore $store, GenerateReferenceBallotDemo $demo): \Illuminate\Http\Response
+    {
+        $this->requireNamed($request);
+        $election = (string) config('ems.election_id');
+        $store->authorize($request->user(), $election, 'view');
+        $revision = $store->revision($id);
+        abort_unless($revision->election_code === $election, 404);
+        $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
+        $reference = $this->referenceFace($revision, $source);
+        abort_unless($this->canGenerateReferenceDemo($revision, $source, $reference), 404);
+        $bytes = $demo->pdf($id, $run, $reference['sha256']);
+        abort_if($bytes === null, 404);
+        if ($request->query('page') !== null) {
+            $page = $this->comparisonPageNumber($request);
+
+            return $this->comparisonImage($demo->page($id, $run, $page), $reference, $page);
+        }
+
+        return response($bytes)->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'inline; filename="generated-full-face-demo.pdf"')
+            ->header('Cache-Control', 'no-store');
+    }
+
+    private function canGenerateReferenceDemo(?object $revision, ?object $source, ?array $reference): bool
+    {
+        return $reference !== null && $revision?->state === 'validated'
+            && $revision->election_code === '2025NLE' && $source?->cluster_id === '10270021';
+    }
+
+    public function referenceBallot(string $id, Request $request, AuthoringStore $store): \Illuminate\Http\Response
+    {
+        $this->requireNamed($request);
+        $election = (string) config('ems.election_id');
+        $store->authorize($request->user(), $election, 'view');
+        $revision = $store->revision($id);
+        abort_unless($revision->election_code === $election, 404);
+        $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
+        $reference = $this->referenceFace($revision, $source);
+        abort_unless($reference, 404);
+        $bytes = @file_get_contents($reference['path']);
+        abort_unless(is_string($bytes) && hash('sha256', $bytes) === $reference['sha256'], 422, 'Reference ballot integrity check failed.');
+        if ($request->query('page') !== null) {
+            $page = $this->comparisonPageNumber($request);
+
+            return $this->comparisonImage(dirname($reference['path']).'/sinipian-page-'.$page.'.png', $reference, $page);
+        }
+
+        return response($bytes)->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'inline; filename="reference-ballot-demo.pdf"')
+            ->header('Cache-Control', 'no-store');
+    }
+
+    private function comparisonPageNumber(Request $request): int
+    {
+        $page = $request->query('page');
+        abort_unless(in_array($page, ['1', '2'], true), 404);
+
+        return (int) $page;
+    }
+
+    private function comparisonImage(string $path, array $reference, int $page): \Illuminate\Http\Response
+    {
+        $expected = $reference['page_sha256'][$page] ?? null;
+        abort_unless($expected, 404);
+        $bytes = @file_get_contents($path);
+        abort_unless(is_string($bytes) && hash('sha256', $bytes) === $expected, 422, 'Comparison page integrity check failed.');
+
+        return response($bytes)->header('Content-Type', 'image/png')->header('Cache-Control', 'no-store');
+    }
+
+    private function referenceFace(?object $revision, ?object $source): ?array
+    {
+        if (! $revision?->demonstration || ! $source) {
+            return null;
+        }
+
+        $reference = config('ems.reference_ballot_faces', [])[$revision->election_code][$source->cluster_id] ?? null;
+
+        return $reference && is_file($reference['path']) ? $reference : null;
     }
 
     public function saveDesign(string $id, Request $request, AuthoringStore $store, BallotDesignVersions $designs): RedirectResponse
@@ -87,11 +180,27 @@ final class EmsWorkspaceController extends Controller
         });
     }
 
-    public function generate(string $id, Request $request, ElectionAuthoring $service, BallotDesignVersions $designs): RedirectResponse
+    public function generate(string $id, Request $request, ElectionAuthoring $service, BallotDesignVersions $designs, AuthoringStore $store, GenerateReferenceBallotDemo $demo): RedirectResponse
     {
         $this->requireNamed($request);
 
         $data = $request->validate(['design_sha256' => 'required|string|size:64']);
+        if ($data['design_sha256'] === GenerateReferenceBallotDemo::DESIGN_SHA256) {
+            $election = (string) config('ems.election_id');
+            $store->authorize($request->user(), $election, 'generate');
+            $revision = $store->revision($id);
+            abort_unless($revision->election_code === $election, 404);
+            $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
+            $reference = $this->referenceFace($revision, $source);
+            abort_unless($this->canGenerateReferenceDemo($revision, $source, $reference), 404);
+            try {
+                $run = $demo->generate($id, $reference);
+            } catch (\RuntimeException $exception) {
+                throw ValidationException::withMessages(['operation' => $exception->getMessage()]);
+            }
+
+            return to_route('ems.workspace', ['revision' => $id, 'reference_run' => $run]);
+        }
         $design = $designs->find((string) config('ems.election_id'), $data['design_sha256']);
         if ($design === null) {
             throw ValidationException::withMessages(['design_sha256' => 'Select an available ballot design version.']);

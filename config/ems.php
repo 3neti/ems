@@ -5,6 +5,25 @@ return [
     'electoral_source_root' => env('EMS_ELECTORAL_SOURCE_ROOT', storage_path('app/ems-inputs/electoral-sources')),
     'obt_review_root' => env('EMS_OBT_REVIEW_ROOT', storage_path('app/ems/obt-reviews')),
     'obt_node' => env('EMS_OBT_NODE', 'node'),
+    'reference_demo' => [
+        'bundle' => storage_path('app/ems-inputs/sinipian-full-face'),
+        'python' => env('EMS_REFERENCE_DEMO_PYTHON', 'python3'),
+        'tool_path' => env('EMS_REFERENCE_DEMO_PATH'),
+        'runner' => base_path('vendor/3neti/ballot-pdf/renderer/run-bdt-scenario.py'),
+    ],
+    'reference_ballot_faces' => [
+        '2025NLE' => [
+            '10270021' => [
+                'label' => 'Sinipian, Santa Teresita',
+                'path' => storage_path('app/ems-inputs/ballot-faces/sinipian-10270021-demo.pdf'),
+                'sha256' => '6f852149f41feec9c0c98896eb935761e1e60b5dd85eea89e82efa7f37da43e0',
+                'page_sha256' => [
+                    1 => '6020381d2fed55f50fee78c87d88f8e18140cad78c193b4eafd20d8d18949368',
+                    2 => '69c7150798f251be194a9bbe9cd35621efc5404031be8d53ae22d5c3e5eb1d4b',
+                ],
+            ],
+        ],
+    ],
     'memory_limit' => env('EMS_MEMORY_LIMIT'),
     'execution_time_limit' => env('EMS_EXECUTION_TIME_LIMIT'),
     'election_id' => env('EMS_ELECTION_ID', '2025NLE'),

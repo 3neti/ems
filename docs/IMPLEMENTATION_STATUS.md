@@ -1,5 +1,42 @@
 # EMS Implementation Status
 
+## Sinipian Full-Face Demo Generation
+
+ADR-0004 registers BDT-2025-NATIONAL-ELECTIONS v1.0.0 in the named workspace
+for the validated 2025NLE Sinipian demonstration cluster 10270021 only.
+This path produces a new reference-comparison run, not an approvable OBT or
+precinct package. The structured production-intended path is unchanged.
+
+The local EMS service generated run `d57a5467-46c4-4882-87a9-78ad87749fca`.
+The scenario verified nine contests, 254 unchecked controls, mapping
+integrity, and deterministic output. Both independently rasterized pages
+matched the mounted demo reference. The original approved PDF and its
+inspection and approval records were unchanged. Safari failed on a PDF.js
+runtime primitive, so the comparison now serves independently rendered,
+hash-checked PNG pages with a synchronized page selector. Both pages were
+verified side by side in Safari. The original PDFs are still linked.
+
+Local inputs are mounted in `storage/app/ems-inputs/sinipian-full-face`:
+the pinned artifact manifest, BDT JSON and template PDF, Santa Teresita
+style JSON, and Sinipian mapping JSON. The ballot-pdf renderer directory
+must contain the reference Python scripts, activation-control script,
+and installed Node dependencies. Set `EMS_REFERENCE_DEMO_PYTHON` to an
+interpreter with the renderer dependencies, and optionally set
+`EMS_REFERENCE_DEMO_PATH` to locate Node, qpdf, and pdftoppm.
+Render the mounted reference with `pdftoppm -scale-to 1800 -png` and place its
+two matching pages beside the reference PDF as `sinipian-page-1.png` and
+`sinipian-page-2.png`. EMS verifies both images against the configured hashes.
+
+## Sinipian Reference Ballot Face
+
+The named workspace displays a mounted, hash-pinned two-page demonstration
+reference for 2025NLE cluster 10270021. The PDF lives under
+`storage/app/ems-inputs/ballot-faces/sinipian-10270021-demo.pdf`. It is not
+an electoral source or generated review bundle and cannot be approved or
+compiled from this view. Browser acceptance rendered both pages; the feature
+test verifies exact served bytes and rejection after tampering. The frontend
+build passed.
+
 ## Bounded BDT Versioning
 
 Live browser acceptance confirmed Generate is disabled until a design is

@@ -17,6 +17,8 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
     Route::post('/operator/logout', [EmsOperatorController::class, 'logout'])->name('operator.logout');
     Route::middleware(EmsOperatorGate::class)->group(function (): void {
         Route::get('/workspace', [EmsWorkspaceController::class, 'index'])->name('workspace');
+        Route::get('/workspace/revisions/{id}/reference-ballot', [EmsWorkspaceController::class, 'referenceBallot'])->whereUuid('id')->name('workspace.reference-ballot');
+        Route::get('/workspace/revisions/{id}/reference-demo/{run}', [EmsWorkspaceController::class, 'referenceDemoPdf'])->whereUuid(['id', 'run'])->name('workspace.reference-demo');
         Route::post('/workspace/revisions/{id}/designs', [EmsWorkspaceController::class, 'saveDesign'])->whereUuid('id')->name('workspace.designs.save');
         Route::post('/workspace/revisions', [EmsWorkspaceController::class, 'create'])->name('workspace.create');
         Route::post('/workspace/revisions/{id}/import', [EmsWorkspaceController::class, 'import'])->whereUuid('id')->name('workspace.import');
