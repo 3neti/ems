@@ -1,0 +1,392 @@
+# EMS Implementation Status
+
+## Bounded BDT Versioning
+
+Live browser acceptance confirmed Generate is disabled until a design is
+selected. ADR-0003 adds administrator-only, election-scoped design versions
+with an allowlisted contest-heading background and an audit event. Operators
+can select the new version for a new review bundle. Saving a design never
+updates prior PDFs, mappings, or approvals. Local MySQL migration applied.
+
+Administrator browser acceptance: saved blue v1.0.1 on the synthetic Santa
+Teresita revision, rendered the blue heading, and reopened the legacy approved
+OBT with matching PDF and mapping hashes and unchanged approval. The new
+preview was not approved. Mounted candidate and jurisdiction inputs are still
+synthetic; an independently reviewed electoral source bundle is required for
+the next non-demo run.
+
+## Explicit BDT Selection
+
+The named workspace requires the operator to select a registered BDT version.
+Missing or unknown design hashes are rejected before reserving a generation run.
+The chosen ID, version, and hash are recorded in the generation event and linked
+to the review request, style, mapping, and manifest. Existing bundles and the
+legacy demo/CLI paths remain compatible.
+
+The bundled Santa Teresita design is the only available choice. Design editing,
+additional versions, and live browser acceptance remain pending. The compilation
+feature suite passed (74 tests, 388 assertions).
+
+## BDT Extraction: 2026-11-17
+
+Completed the first structured BDT extraction from the synthetic Santa Teresita
+layout: `santa-teresita-a4` version `1.0.0`. The package owns the versioned JSON
+definition, readonly BDT model and renderer. EMS composes the new container-bound
+`BallotDesignApplier` / `ApplyBallotDesign` with existing generation/review actions.
+No parallel generator or domain redesign was introduced.
+
+The design defines election/ballot title slots, repeating contests/candidate rows,
+pagination and reserved precinct/serial/QR regions on every page. Names become
+fixed page text; selection checkboxes remain interactive. New bundles embed the
+design definition and bind its ID/version/hash in mapping and manifest. Inspection
+rejects changed or missing BDT identity before approval/binding. Existing reviewed
+bundles are not rewritten. Named workspace generation uses the election revision
+title; standalone CLI generation defaults to the election ID.
+
+Validation: package PHP suite 21 tests / 109 assertions; renderer 7 Node tests;
+EMS PHP suite 97 tests / 476 assertions; EMS frontend 9 tests; production build
+passed (existing optional fontaine warning). Renderer tests cover multiple
+contests, 70-candidate pagination, fixed labels versus interactive checkbox fields,
+reserved regions, deterministic bytes, shared PHP/JS hashes and altered-version
+rejection. Generated a new unapproved demonstration through `ems:obt:generate` in
+`storage/app/ems/bdt-demonstrations/santa-teresita-v1-20261117`. qpdf passed and
+Poppler visual inspection confirmed legible labels and non-overlapping reserved
+regions. No live Acrobat/Nutrient interaction or physical print certification.
+
+Commands: `composer reinstall 3neti/ballot-pdf --no-interaction --no-scripts`,
+package `vendor/bin/pest --compact`, renderer `npm test`, EMS `php artisan test
+--compact`, `npm test`, `npm run build`, Pint, `qpdf --check`, `pdftoppm`, and
+`ems:obt:generate` with the existing synthetic source hash and `--demo`.
+
+Next: operator design selection/version review and structured editing. Uploaded
+PDF/raster backgrounds, a design approval registry and generalized layout editing
+are not implemented. BDT status remains prototype, not official approval.
+No architectural issues discovered during this iteration. No commit or push.
+
+## Local PDF Preview Acceptance: 2026-11-15
+
+Installed the approved `pdfjs-dist` 6.5.438 dependency. The OBT review now renders
+the authenticated PDF endpoint in a read-only canvas with a locally bundled Vite
+worker, page selection, loading/error states, retry and an original-PDF link.
+No CDN or external document service is used. The original PDF and its hashes are
+unchanged; preview does not execute ballot JavaScript or edit form fields.
+
+Browser acceptance passed for the existing synthetic Santa Teresita bundle:
+the demonstration label, senator contest and candidate checkbox rendered visibly;
+compilation from that review completed and displayed cluster 10270021 with all
+three constituent precincts, without a 504. This is a demonstration workflow
+check, not official-data certification or physical printing acceptance.
+
+Verification: `npm test` passed 9 tests (5 new PDF-response cases); `npm run build`
+passed; `php artisan test --compact` passed 96 tests / 466 assertions. New tests
+cover original bytes, authenticated request options, HTTP 504, expired-session
+HTML, invalid PDF bytes and cancellation. Existing optional fontaine build warning
+remains. No commit or push. No architectural issues discovered during this iteration.
+
+## National POP Performance Follow-Up: 2026-11-15
+
+Supersedes the compilation timeout result below. Fixed quadratic array copying
+in the POP hierarchy's cluster traversal and refreshed the EMS mirrored package.
+Cluster ordering, object identity and snapshot hashes are preserved. OBT review
+and approved-input binding now reuse verified sources within each operation;
+subsequent requests still verify inputs afresh. No persistent authority cache.
+
+Approved OBT inspection measured 5.352 seconds locally. Browser compilation of
+cluster 10270021 completed without a 504 and displayed all three constituent
+precincts bound to the approved OBT. Embedded PDF preview remains blank in the
+in-app browser, so complete visual acceptance is still pending. A locally bundled
+PDF.js viewer is proposed, pending permission to add the dependency.
+
+Verification: EMS suite 96 passed / 466 assertions; POP default suite 11 passed /
+50 assertions (one opt-in test skipped); national workbook test 1 passed / seven
+assertions under 256 MB, 6.91 seconds. Added traversal regression coverage for
+ordering, mode filtering, object identity and unchanged snapshot identity.
+
+Commands: `composer reinstall 3neti/project-of-precincts --no-interaction --no-scripts`,
+`php artisan test --compact`, `vendor/bin/pest --compact`, and
+`RUN_LARGE_POP_TEST=1 php -d memory_limit=256M vendor/bin/pest tests/Feature/PopImporterTest.php --group=large-fixture --compact`.
+
+No architectural issues discovered during this iteration. No commit or push.
+
+## Browser Acceptance: 2026-11-15
+
+Final outcome: PARTIAL PASS, not complete operator acceptance. Login, revision
+creation, source import, validation/freeze, OBT generation and demonstration
+approval were exercised in the browser. Compilation first exceeded PHP's default
+30-second limit. After a bounded local 180-second override, all three constituent
+precinct artifacts were produced, but nginx returned HTTP 504 before the browser
+received the completed response. Do not represent artifact existence as browser
+workflow success. Prepared outputs reference PDF hash
+`ac87a37e5bbee2b44f1d36d2f8f67301fbbe0ac1232e91fdf6c0e63d820b3a50`.
+
+Next blocking work: remove repeated national-snapshot hydration/hashing from the
+synchronous request path, or design a durable background compilation/status flow.
+Do not merely extend server timeouts indefinitely. The embedded PDF viewer also
+requires a verified viewing/fallback path. These remain operational acceptance gaps.
+
+Final regression result after the execution-limit configuration addition:
+96 tests / 466 assertions passed; Pint and whitespace checks passed. Six new cases
+cover bounded, absent and invalid execution-time configuration. No commit/push.
+
+Authenticated as the locally provisioned administrator. Browser-created revision
+1 imported the synthetic source and froze successfully. Generation exposed a
+Herd PHP-FPM PATH mismatch (`proc_open` could not launch Node). Configured
+`EMS_OBT_NODE` with the absolute installed executable; preserved revision 1's
+`recovery_required` record. Revision 2 repeated import/validation and generated
+bundle `a5c0ee741b8d174a60f7f83009bfd1da15d211eb4aa213f6292b54ed673cb630`.
+
+PDF structural validation passed with qpdf; independent Poppler rendering showed
+the expected demonstration heading, one synthetic senator choice, and reserved
+QR area. Mapping is one-to-one to `SEN-001`. The embedded PDF viewer remained blank
+in the Codex in-app browser, with no console errors. Embedded-viewer visual
+acceptance is therefore NOT passed. The demonstration approval reference records
+independent rendering rather than implying browser PDF inspection succeeded.
+
+Observed limitation: repeated national POP hydration creates long waits during
+validation/generation/review. Keep caching request-scoped and hash-aware when
+optimizing; do not introduce process-wide stale input authority.
+
+Pre-timeout-change regression suite: 90 tests / 460 assertions passed. Dedicated renderer-failure
+test: 1 test / 5 assertions passed. No application code changed in this check;
+local executable configuration and documentation were updated at that point.
+The subsequent bounded execution-limit change is described above. No commit/push.
+
+## Local Activation: 2026-11-15
+
+Activated MySQL `ems_authoring` with a dedicated database-scoped account and
+named access mode; all four migrations passed. Existing SQLite data and release
+artifacts were preserved. Mounted input verification passed. Herd browser check
+confirmed the email/password login replaces the token gate. First administrator
+password setup and authenticated browser walkthrough remain pending user sign-in.
+No credentials were committed. Synthetic cluster 10270021 import fixture prepared
+for visual testing; no official source approval or complete browser-pass claim.
+See [activation setup](EMS_AUTHORING_SETUP.md). No commit or push performed.
+
+Earlier activation-state descriptions below are historical.
+
+## Current: Named MySQL Authoring Slice
+
+2026-11-15: implemented scoped named accounts, private CLI provisioning, working
+revisions, append-only source imports, package validation, frozen revisions,
+generation reservation/recovery status, and the existing OBT preview/approval/
+prepared-package path. The utilitarian workspace is `/ems/workspace`.
+
+Administrator: create/import and reviewer capabilities. Reviewer: validate/approve
+and operator capabilities. Operator: view/generate/prepare. Current configured
+election membership and active account checks apply server-side. Named mode does
+not accept legacy token access or bypasses through legacy write endpoints.
+Self-approval by administrators is permitted in this bounded slice; dual control
+is not claimed. English is the only implemented rendering language.
+
+MySQL 8.0.33 was tested using isolated `ems_authoring_test_20261115`, not the live
+database. Live configuration and accounts are unchanged. Lester Hurtado's account
+must be created with a private password after explicit activation. See
+[setup](EMS_AUTHORING_SETUP.md) for commands, recovery boundaries and limitations.
+
+No package-domain or AES changes. No production commissioning or TOR parity claim.
+Verification: 90 PHP tests / 460 assertions passed on both SQLite and MySQL 8.0.33;
+four existing frontend tests passed; production build and whitespace checks passed.
+Commands: `php artisan test --compact` (default and isolated MySQL configuration),
+`npm test`, `npm run build`, `vendor/bin/pint --dirty --format agent`,
+`git diff --check`. Build retains the optional fontaine warning.
+HTTP/Inertia integration tests cover the named login-to-approved-package workflow;
+authenticated browser layout/viewer testing and concurrent-process crash injection
+have not been performed. No production migration or password provisioning occurred.
+No architectural issues discovered during this iteration. Changes are not committed.
+
+Next: activate named mode, perform authenticated visual acceptance with a reviewed
+bounded source, then implement operator recovery tooling before wider rollout.
+
+Earlier entries below describe historical iterations, not the latest activation state.
+
+## Design Update: Database and Unified Workspace
+
+2026-11-15: documented ADR-0002, proposed relational data model and operator
+workspace. MySQL is the first selected backend, not a TOR-exclusive vendor
+mandate. Future PostgreSQL/Oracle adapters require backend qualification.
+The ADR defines mutable authoring versus immutable release authority and
+cross-store publication/recovery. Package ownership and OBT workflow are retained.
+
+No code, dependencies, database configuration, migrations or UI changed in this
+documentation pass. No database installed or switched. Prior test results below
+are historical; only documentation whitespace/link checks apply to this update.
+Next: review the proposed schema and role model, then the bounded MySQL authoring
+slice described in ADR-0002. The documented architecture change is explicit,
+not an implementation workaround.
+
+## Current Iteration: OBT Review and Approved Binding
+
+2026-11-15: implemented the source-mount, operator PDF preview, local approval and
+approved-OBT compilation workflow. See [Workflow](OBT_REVIEW_WORKFLOW.md).
+
+New files: ReviewObtWorkflow, EmsObtController, Ems/ObtReview.vue and workflow
+documentation. Updated generator, verified inputs, compiler/resolver/summary,
+input verifier, routes/config, capability catalog, compilation page and tests.
+
+The approval fingerprint covers source, review request, PDF, mapping, resolved
+style and manifest. Compilation records exact PDF/mapping/approval hashes and
+rejects cross-cluster reuse. Demo approval cannot be presented as official
+commissioning. No real reviewed source was mounted; the live page shows an empty
+source list until operators supply one. Existing placeholder compilation remains
+a separate legacy prototype path, not evidence of approved OBT production.
+
+Validation: 80 PHP tests / 386 assertions passed; four existing frontend tests
+passed; production build passed (existing optional fontaine warning). Pint applied.
+Commands: php artisan test --compact; npm test; npm run build;
+vendor/bin/pint --dirty --format agent; git diff --check.
+Boost documentation lookup failed due DNS. Herd browser check reached login;
+authenticated UI/viewer interaction remains untested manually. HTTP/Inertia tests
+cover the new workflow using synthetic data. No package repositories changed.
+
+Next: provision one genuinely reviewed electoral source and real candidate/rule
+inputs, perform visual operator acceptance, then signed export/offline validation.
+No architectural issues discovered during this iteration. Changes uncommitted.
+
+## Previous Iteration: Jurisdiction and Renderer Prerequisite
+
+2026-11-15: implemented the accepted ADR prerequisite across election-rules,
+ballot-pdf and EMS. Source bytes are hash-verified; explicit assignments bind to
+an approved POP snapshot; scoped contest instances remain separate from offices.
+EMS validates candidate membership/status/office/jurisdiction and renders real
+fillable OBT review bundles through a reusable package port.
+
+Source verification no longer requires a placeholder OBT. Existing compilation
+routes remain unchanged. The new ems:obt:generate CLI writes PDF, mapping, resolved
+style and manifest, refuses overwrites and labels output generated_review_required.
+
+See [Prerequisite implementation](JURISDICTION_OBT_PREREQUISITE.md) for commands,
+contracts, tests and limitations. Official jurisdiction data, operator-facing
+review/approval and approved-bundle package binding remain next. No additional
+architectural deviation was introduced. Changes remain uncommitted.
+
+Latest verification (2026-11-15): EMS 66 tests / 302 assertions; election-rules
+20 tests / 30 assertions; ballot-pdf 20 tests / 104 assertions; renderer four
+Node tests; frontend four tests; production build passed. Generated PDF visual
+inspection and qpdf --check passed. Real Acrobat/Nutrient interaction was not
+tested. Formatting and git diff --check passed in all three repositories.
+
+Commands: package vendor/bin/pest --compact; php artisan test --compact;
+renderer npm test; EMS npm test and npm run build; qpdf --check; Pint;
+Composer dependency update/reinstall and renderer npm install --ignore-scripts.
+Boost SearchDocs was attempted but unavailable due DNS resolution.
+
+## Previous Iteration: OBT Prerequisite Review
+
+2026-11-14: jurisdiction-specific ballot-style/OBT implementation paused at the
+architecture decision gate. No executable application or package code changed
+in this iteration; no OBT was generated.
+
+Inspection confirmed that POP lacks electoral district assignments, election-
+rules lacks jurisdiction applicability relations, and the existing ballot-PDF
+Manila overlay is not a reusable OBT generator. Candidate locality/district
+metadata cannot safely substitute for precinct jurisdiction authority.
+
+Created
+[ADR-0001](architecture/decisions/ADR-0001-jurisdiction-applicability-before-obt-generation.md)
+with the problem, context, current architecture, proposed change, alternatives,
+consequences and recommendation. Status: proposed, not accepted.
+
+Next: agree on explicit source-backed jurisdiction/applicability contracts and
+the reusable renderer boundary; implement and test those prerequisites, then
+resume the intended bounded OBT slice.
+
+Validation: documentation whitespace check only. No implementation tests were
+rerun for this documentation-only iteration. The results below belong to the
+previous completed foundations slice, not to OBT production.
+
+## Completed Slice
+
+2026-11-14: EMS action foundations and real-package integration.
+
+- Seven EMS contracts cover verification, approved jurisdiction lookup, mounted
+  style binding, precinct compilation, typed batch compilation, storage, and
+  the twelve-action capability catalog.
+- Laravel binds actual package repositories and the precinct-package builder.
+  Candidate/rule validation uses the installed package domain models and
+  compatibility service.
+- Controllers and commands depend on contracts. Existing concrete entry points
+  and batch array responses remain compatible.
+- Exact cluster selection, ambiguous precinct rejection, lexical member order,
+  source provenance, prepared manifests, repeat reuse and conflict refusal remain.
+- Unavailable operations throw CapabilityUnavailable. No fake OBT, commissioning,
+  production, or audit success is returned.
+- Readable and JSON capability reports are available through ems:capabilities.
+- No package-domain changes or AES application changes were made.
+
+See [Action Foundations](EMS_ACTION_FOUNDATIONS.md) for operation ownership,
+the twelve-action matrix, installed package references, and integration examples.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| Full EMS PHP suite | 56 passed, 279 assertions |
+| Frontend reference-display regression suite | 4 passed |
+| Vite production build | Passed |
+| PHP formatting | Applied |
+| Git whitespace check | Passed |
+| Capability CLI, including JSON mode | Passed |
+
+Tests cover real package model construction, candidate membership and office
+compatibility, inactive/withdrawn/tentative rejection, duplicate codes, invalid
+contest limits, approved snapshot requirements, source absence, election identity,
+stable hashes, content sensitivity, unknown/ambiguous identifiers, exact cluster
+membership, operational mode, repeated/conflicting artifacts, batch results,
+manifest completeness, CLI, and authenticated Inertia flows.
+
+Default tests use small synthetic filesystem fixtures. The national workbook
+import was not rerun: it belongs to project-of-precincts and remains opt-in via
+RUN_LARGE_POP_TEST=1 with --group=large-fixture. National snapshot hydration in
+EMS still uses its configured increased memory allowance.
+
+No real-browser manual workflow, PDF viewer, physical printer, or production
+dataset certification was performed in this slice. Frontend tests exercise the
+existing bounded reference display; they do not certify its legal authority.
+
+## Commands Executed
+
+From the EMS application root:
+
+- php -v; composer -V; composer show --direct (separate commands)
+- composer require laravel/boost --dev --no-interaction
+- php artisan boost:install --no-interaction
+- Boost SearchDocs through boost:execute-tool (network lookup failed)
+- php artisan test --compact tests/Feature/EmsCompilationTest.php
+- php artisan test --compact
+- php artisan ems:capabilities --json
+- npm test
+- npm run build
+- vendor/bin/pint --dirty --format agent (with intended source paths)
+- git diff --check
+
+The original repository instructions required Boost installation. Its installer
+updated agent guidelines and generated development-tool configuration. Codex skill
+and MCP configuration writes were blocked by sandbox permissions. Boost's remote
+documentation lookup failed DNS resolution; installed framework source was
+inspected instead. This does not prevent the EMS tests or commands from running.
+Vite retains a non-fatal optional fontaine warning.
+
+## Known Limitations
+
+- The catalog is an implementation inventory, not an executable generic bus,
+  operator authorization mechanism, or live input-readiness check.
+- Mounted OBT hashes are syntax-checked, not checked against actual PDF bytes.
+- Ballot styles are supplied and context-bound, not derived nationwide.
+- Current mounted demonstration rules/candidates and OBT remain synthetic.
+- Output is prepared JSON, not signed/encrypted commissioned deployment media.
+- Existing filesystem persistence is not a transactional bundle store or
+  concurrent-writer/crash-recovery guarantee.
+- Compilation reports are not a comprehensive audit trail.
+- Device assignment, production accounting, broader approvals, routing,
+  supersession and document generation remain explicitly unavailable.
+- Existing human-readable geographic/reference displays do not authorize routes.
+
+## Next Slice
+
+Bounded jurisdiction ballot-style resolution followed by actual OBT generation,
+preview, approval and verified PDF/mapping binding. Integrate ballot-pdf only
+through an appropriate reusable generation contract.
+
+No architectural issues discovered during this iteration.
+
+Changes are not committed or pushed by this iteration.

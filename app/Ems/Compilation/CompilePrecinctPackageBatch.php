@@ -2,12 +2,21 @@
 
 namespace App\Ems\Compilation;
 
-final class CompilePrecinctPackageBatch
+use App\Ems\Contracts\BatchCompiler;
+use App\Ems\Contracts\PrecinctCompiler;
+
+final class CompilePrecinctPackageBatch implements BatchCompiler
 {
-    public function __construct(private CompilePrecinctPackage $compile) {}
+    public function __construct(private PrecinctCompiler $compile) {}
 
     /** @param list<string> $precinctIds @return array{results: list<array<string, mixed>>, successful: int, failed: int} */
     public function execute(array $precinctIds, ?string $electionId = null): array
+    {
+        return $this->compile($precinctIds, $electionId)->toArray();
+    }
+
+    /** @param list<string> $precinctIds */
+    public function compile(array $precinctIds, ?string $electionId = null): BatchCompilationResult
     {
         $results = [];
         sort($precinctIds, SORT_STRING);
@@ -19,6 +28,7 @@ final class CompilePrecinctPackageBatch
                 $results[] = ['precinct_id' => $precinctId, 'status' => 'failed', 'error' => $exception->getMessage()];
             }
         }
-        return ['results' => $results, 'successful' => count(array_filter($results, static fn (array $result): bool => $result['status'] === 'compiled')), 'failed' => count(array_filter($results, static fn (array $result): bool => $result['status'] === 'failed'))];
+
+        return new BatchCompilationResult($results);
     }
 }

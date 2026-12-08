@@ -2,25 +2,72 @@
 
 namespace App\Ems\Compilation;
 
-use App\Ems\Inputs\VerifyElectionInputs;
+use App\Ems\Contracts\CompilationStore;
+use App\Ems\Contracts\ElectionInputVerifier;
+use App\Ems\Contracts\JurisdictionLookup;
+use App\Ems\Contracts\MountedBallotStyleResolver;
+use App\Ems\Contracts\PrecinctCompiler;
+use App\Ems\Inputs\ApprovedJurisdictionLookup;
+use App\Ems\Inputs\VerifiedElectionInputs;
 use LBHurtado\ProjectOfPrecincts\Application\BuildPrecinctPackage;
-use LBHurtado\ProjectOfPrecincts\Application\ProjectOfPrecinctsLookup;
-use LBHurtado\ProjectOfPrecincts\Application\ResolveBallotStyle;
-use LBHurtado\ProjectOfPrecincts\Data\BallotStyleResolutionRequestDto;
+use LBHurtado\ProjectOfPrecincts\Contracts\PrecinctPackageBuilder;
 use RuntimeException;
 
-final class CompilePrecinctPackage
+final class CompilePrecinctPackage implements PrecinctCompiler
 {
-    public function __construct(private VerifyElectionInputs $verify, private PersistCompilationArtifact $persist) {}
+    private JurisdictionLookup $lookup;
+
+    private MountedBallotStyleResolver $styles;
+
+    private PrecinctPackageBuilder $builder;
+
+    public function __construct(
+        private ElectionInputVerifier $verify,
+        private CompilationStore $persist,
+        ?JurisdictionLookup $lookup = null,
+        ?MountedBallotStyleResolver $styles = null,
+        ?PrecinctPackageBuilder $builder = null,
+    ) {
+        $this->lookup = $lookup ?? new ApprovedJurisdictionLookup;
+        $this->styles = $styles ?? new ResolveMountedBallotStyle($this->lookup);
+        $this->builder = $builder ?? new BuildPrecinctPackage;
+    }
 
     public function execute(string $precinctId, ?string $ballotStyleId = null, ?string $electionId = null): CompilationArtifact
     {
-        $inputs = $this->verify->execute($electionId);
-        $ballotStyleId ??= $inputs->ballotStyleId;
-        if ($ballotStyleId !== $inputs->ballotStyleId) throw new RuntimeException('Requested ballot style does not match the verified OBT manifest.');
-        $lookup = new ProjectOfPrecinctsLookup($inputs->pop);
-        $resolution = (new ResolveBallotStyle($lookup))->execute(new BallotStyleResolutionRequestDto($precinctId, $ballotStyleId, $inputs->electionId, $inputs->obtHash, $inputs->pop->hash(), $inputs->rules->hash(), $inputs->candidates->hash()));
-        $package = (new BuildPrecinctPackage())->execute($resolution, $inputs->pop->hash());
-        return $this->persist->execute($inputs, $precinctId, $package->toArray());
+        return $this->prepare($this->verify->execute($electionId), $precinctId, $ballotStyleId);
+    }
+
+    /** @return list<CompilationArtifact> */
+    public function executeCluster(string $clusterId, ?string $ballotStyleId = null): array
+    {
+        $inputs = $this->verify->execute();
+
+        return $this->compileVerifiedCluster($inputs, $clusterId, $ballotStyleId);
+    }
+
+    public function compileVerifiedCluster(VerifiedElectionInputs $inputs, string $clusterId, ?string $ballotStyleId = null): array
+    {
+        $cluster = $this->lookup->cluster($inputs->pop, $clusterId);
+        if ($cluster->precincts === []) {
+            throw new RuntimeException('Selected cluster has no established precincts.');
+        }
+        $precincts = $cluster->precincts;
+        usort($precincts, static fn ($a, $b) => strcmp($a->precinctId, $b->precinctId));
+
+        return array_map(fn ($precinct) => $this->prepare($inputs, $precinct->precinctId, $ballotStyleId, $cluster->clusteredPrecinctId), $precincts);
+    }
+
+    private function prepare(VerifiedElectionInputs $inputs, string $precinctId, ?string $ballotStyleId, ?string $clusterId = null): CompilationArtifact
+    {
+        $resolution = $this->styles->resolve($inputs, $precinctId, $ballotStyleId, $clusterId);
+        $package = $this->builder->execute($resolution, $inputs->pop->hash())->toArray();
+        $summary = (new BuildPrecinctSummary)->execute($inputs, $package);
+        if ($clusterId !== null) {
+            $summary['selection'] = 'cluster';
+        }
+        $artifact = $this->persist->execute($inputs, $precinctId, $package);
+
+        return new CompilationArtifact($artifact->compilationHash, $artifact->directory, $artifact->package, $artifact->manifest, $summary);
     }
 }

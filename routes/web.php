@@ -1,8 +1,11 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EmsCompilationController;
+use App\Http\Controllers\EmsObtController;
 use App\Http\Controllers\EmsOperatorController;
+use App\Http\Controllers\EmsWorkspaceController;
+use App\Http\Middleware\EmsOperatorGate;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return to_route('ems.compile.index');
@@ -12,9 +15,22 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
     Route::get('/operator/login', [EmsOperatorController::class, 'login'])->name('operator.login');
     Route::post('/operator/login', [EmsOperatorController::class, 'authenticate'])->name('operator.authenticate');
     Route::post('/operator/logout', [EmsOperatorController::class, 'logout'])->name('operator.logout');
-    Route::middleware(\App\Http\Middleware\EmsOperatorGate::class)->group(function (): void {
+    Route::middleware(EmsOperatorGate::class)->group(function (): void {
+        Route::get('/workspace', [EmsWorkspaceController::class, 'index'])->name('workspace');
+        Route::post('/workspace/revisions/{id}/designs', [EmsWorkspaceController::class, 'saveDesign'])->whereUuid('id')->name('workspace.designs.save');
+        Route::post('/workspace/revisions', [EmsWorkspaceController::class, 'create'])->name('workspace.create');
+        Route::post('/workspace/revisions/{id}/import', [EmsWorkspaceController::class, 'import'])->whereUuid('id')->name('workspace.import');
+        Route::post('/workspace/revisions/{id}/validate', [EmsWorkspaceController::class, 'validateSource'])->whereUuid('id')->name('workspace.validate');
+        Route::post('/workspace/revisions/{id}/generate', [EmsWorkspaceController::class, 'generate'])->whereUuid('id')->name('workspace.generate');
+        Route::get('/obt', [EmsObtController::class, 'index'])->name('obt.index');
+        Route::post('/obt', [EmsObtController::class, 'generate'])->name('obt.generate');
+        Route::get('/obt/{id}', [EmsObtController::class, 'show'])->where('id', '[a-f0-9]{64}')->name('obt.show');
+        Route::get('/obt/{id}/pdf', [EmsObtController::class, 'pdf'])->where('id', '[a-f0-9]{64}')->name('obt.pdf');
+        Route::post('/obt/{id}/approve', [EmsObtController::class, 'approve'])->where('id', '[a-f0-9]{64}')->name('obt.approve');
+        Route::post('/obt/{id}/compile', [EmsObtController::class, 'compile'])->where('id', '[a-f0-9]{64}')->name('obt.compile');
+        Route::get('/obt/{id}/compile', fn (string $id) => to_route('ems.obt.show', ['id' => $id]))->where('id', '[a-f0-9]{64}');
         Route::get('/compile', [EmsCompilationController::class, 'index'])->name('compile.index');
-        Route::post('/compile/preview', [EmsCompilationController::class, 'preview'])->name('compile.preview');
+        Route::match(['get', 'post'], '/compile/preview', [EmsCompilationController::class, 'preview'])->name('compile.preview');
         Route::post('/compile', [EmsCompilationController::class, 'compile'])->name('compile.store');
         Route::post('/compile/batch', [EmsCompilationController::class, 'batch'])->name('compile.batch');
     });

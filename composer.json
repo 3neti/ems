@@ -9,6 +9,7 @@
     ],
     "license": "MIT",
     "require": {
+        "3neti/ballot-pdf": "dev-main",
         "3neti/candidate-registry": "dev-main",
         "3neti/election-rules": "dev-main",
         "3neti/philippine-reference-data": "dev-main",
@@ -44,6 +45,7 @@
     "scripts": {
         "setup": [
             "composer install",
+            "npm --prefix vendor/3neti/ballot-pdf/renderer ci --ignore-scripts",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
             "@php artisan migrate --force",
@@ -97,6 +99,8 @@
         {"type": "path", "url": "../packages/project-of-precincts", "options": {"symlink": false}},
         {"type": "path", "url": "../packages/election-rules", "options": {"symlink": false}},
         {"type": "path", "url": "../packages/candidate-registry", "options": {"symlink": false}},
-        {"type": "path", "url": "../packages/philippine-reference-data", "options": {"symlink": false}}
+        {"type": "path", "url": "../packages/philippine-reference-data", "options": {"symlink": false}},
+        {"type": "path", "url": "../packages/ballot-pdf", "options": {"symlink": false}},
+        {"type": "path", "url": "../packages/truth-qr", "options": {"symlink": false, "versions": {"3neti/truth-qr": "0.3.0"}}}
     ]
 }

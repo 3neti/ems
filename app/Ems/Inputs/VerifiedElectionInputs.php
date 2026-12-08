@@ -4,8 +4,8 @@ namespace App\Ems\Inputs;
 
 use LBHurtado\CandidateRegistry\Domain\CandidateRegistry;
 use LBHurtado\ElectionRules\Domain\ElectionRules;
-use LBHurtado\ProjectOfPrecincts\Data\ProjectOfPrecinctsSnapshotDto;
 use LBHurtado\PhilippineReferenceData\Data\ReferenceDatasetDto;
+use LBHurtado\ProjectOfPrecincts\Data\ProjectOfPrecinctsSnapshotDto;
 
 final readonly class VerifiedElectionInputs
 {
@@ -17,6 +17,8 @@ final readonly class VerifiedElectionInputs
         public string $obtHash,
         public string $ballotStyleId,
         public ReferenceDatasetDto $referenceData,
+        public ?array $obtApproval = null,
+        public ?array $obtContests = null,
     ) {}
 
     public function toArray(): array
@@ -31,6 +33,6 @@ final readonly class VerifiedElectionInputs
             'reference_dataset' => $this->referenceData->metadata->dataset,
             'reference_version' => $this->referenceData->metadata->version,
             'reference_sha256' => $this->referenceData->hash(),
-        ];
+        ] + ($this->obtApproval === null ? [] : ['approved_obt' => $this->obtApproval]);
     }
 }
