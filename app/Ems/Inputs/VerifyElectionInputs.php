@@ -53,7 +53,7 @@ final class VerifyElectionInputs implements ElectionInputVerifier, ElectionSourc
         return new VerifiedElectionInputs($sources->electionId, $sources->pop, $sources->rules, $sources->candidates, $obtHash, $ballotStyleId, $sources->referenceData);
     }
 
-    public function sources(?string $electionId = null): VerifiedElectionSources
+    public function sources(?string $electionId = null, ?string $inputSet = null): VerifiedElectionSources
     {
         $electionId ??= (string) config('ems.election_id');
         if (! preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/', $electionId)) {
@@ -64,8 +64,14 @@ final class VerifyElectionInputs implements ElectionInputVerifier, ElectionSourc
             throw new RuntimeException('POP election identity does not match configured election.');
         }
 
-        $rulesData = $this->readJson((string) config('ems.rules_root')."/{$electionId}/rules.json");
-        $candidateData = $this->readJson((string) config('ems.candidate_root')."/{$electionId}/candidates.json");
+        $mount = $inputSet === null ? null : (config('ems.input_sets', [])[$inputSet] ?? null);
+        if ($inputSet !== null && ($mount === null || $mount['election_id'] !== $electionId)) {
+            throw new RuntimeException('The revision input set is unavailable for this election.');
+        }
+        $rulesRoot = $mount ? $mount['root'].'/rules' : config('ems.rules_root');
+        $candidateRoot = $mount ? $mount['root'].'/candidates' : config('ems.candidate_root');
+        $rulesData = $this->readJson($rulesRoot."/{$electionId}/rules.json");
+        $candidateData = $this->readJson($candidateRoot."/{$electionId}/candidates.json");
         $reference = ($this->references ?? new JsonReferenceDatasetRepository((string) config('ems.reference_root')))->find((string) config('ems.reference_dataset'), (string) config('ems.reference_version'))
             ?? throw new RuntimeException('Configured geographic reference dataset is missing.');
         if (($rulesData['election_id'] ?? null) !== $electionId || ($candidateData['election_id'] ?? null) !== $electionId) {
@@ -79,7 +85,7 @@ final class VerifyElectionInputs implements ElectionInputVerifier, ElectionSourc
             throw new RuntimeException('Election rules and candidate registry are incompatible: '.json_encode($compatibility->toArray(), JSON_THROW_ON_ERROR));
         }
 
-        return new VerifiedElectionSources($electionId, $pop, $rules, $candidates, $reference);
+        return new VerifiedElectionSources($electionId, $pop, $rules, $candidates, $reference, $inputSet);
     }
 
     /** @return array<string, mixed> */

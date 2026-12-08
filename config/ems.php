@@ -5,6 +5,14 @@ return [
     'electoral_source_root' => env('EMS_ELECTORAL_SOURCE_ROOT', storage_path('app/ems-inputs/electoral-sources')),
     'obt_review_root' => env('EMS_OBT_REVIEW_ROOT', storage_path('app/ems/obt-reviews')),
     'obt_node' => env('EMS_OBT_NODE', 'node'),
+    'input_sets' => [
+        'sinipian-historical-demo' => [
+            'label' => 'Sinipian historical demonstration',
+            'election_id' => '2025NLE',
+            'cluster_id' => '10270021',
+            'root' => storage_path('app/ems-inputs/sinipian-historical'),
+        ],
+    ],
     'reference_demo' => [
         'bundle' => storage_path('app/ems-inputs/sinipian-full-face'),
         'python' => env('EMS_REFERENCE_DEMO_PYTHON', 'python3'),

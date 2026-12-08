@@ -6,5 +6,5 @@ use App\Ems\Inputs\VerifiedElectionSources;
 
 interface ElectionSourceVerifier
 {
-    public function sources(?string $electionId = null): VerifiedElectionSources;
+    public function sources(?string $electionId = null, ?string $inputSet = null): VerifiedElectionSources;
 }

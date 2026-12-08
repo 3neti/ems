@@ -1,12 +1,14 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
 import PdfPreview from './PdfPreview.vue';
 
 const props = defineProps({ sources: Array, bundle: Object, failure: String, namedAccess: Boolean, operatorName: String, canApprove: { type: Boolean, default: true } });
 const generate = useForm({ source: '', cluster: '', label: '' });
 const approve = useForm({ fingerprint: props.bundle?.fingerprint ?? '', reviewer: '', reference: '', confirmed: false });
 const compile = useForm({});
+const page = ref(1);
+watch(() => props.bundle?.id, () => { page.value = 1; });
 watch(() => props.bundle?.fingerprint, value => { approve.fingerprint = value ?? ''; });
 </script>
 
@@ -26,7 +28,15 @@ watch(() => props.bundle?.fingerprint, value => { approve.fingerprint = value ??
             <h2>{{ bundle.style.label }}</h2>
             <p class="notice">{{ bundle.manifest.demonstration ? 'DEMONSTRATION ONLY' : 'Local operator review' }}. Not COMELEC certification. Packages remain prepared, not commissioned.</p>
             <dl><dt>Cluster</dt><dd>{{ bundle.request.cluster_id }}</dd><dt>Source</dt><dd>{{ bundle.request.source_review.reference }} / {{ bundle.request.source_review.version }}</dd><dt>Source reviewer and record</dt><dd>{{ bundle.request.source_review.reviewer }} / {{ bundle.request.source_review.review_reference }}</dd><dt>PDF SHA-256</dt><dd>{{ bundle.manifest.obt_sha256 }}</dd><dt>Mapping SHA-256</dt><dd>{{ bundle.manifest.mapping_sha256 }}</dd></dl>
-            <PdfPreview :src="`/ems/obt/${bundle.id}/pdf`" />
+            <template v-if="bundle.manifest.profile === 'ems-full-face-historical-demo.v1'">
+                <label>Ballot page
+                    <select v-model.number="page"><option :value="1">1 / 2</option><option :value="2">2 / 2</option></select>
+                </label>
+                <a :href="`/ems/obt/${bundle.id}/pdf`" target="_blank" rel="noopener">Open generated PDF</a>
+                <img :src="`/ems/workspace/revisions/${bundle.request.authoring.revision_id}/reference-ballot?page=${page}`"
+                    :alt="`Full-face ballot page ${page}`" class="mt-3 block w-full" />
+            </template>
+            <PdfPreview v-else :src="`/ems/obt/${bundle.id}/pdf`" />
             <dl v-if="bundle.manifest.bdt"><dt>Ballot design</dt><dd>{{ bundle.manifest.bdt.id }} / {{ bundle.manifest.bdt.version }}</dd><dt>BDT SHA-256</dt><dd>{{ bundle.manifest.bdt.sha256 }}</dd></dl>
             <p v-else>Legacy OBT: no versioned BDT binding.</p>
             <section v-for="contest in bundle.style.contests" :key="contest.contest_id" class="contest">

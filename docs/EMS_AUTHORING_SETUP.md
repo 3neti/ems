@@ -1,5 +1,13 @@
 # Named EMS Authoring Setup
 
+For the historical Sinipian workflow, mount only demonstration fixture
+`rules/2025NLE/rules.json` and `candidates/2025NLE/candidates.json` under
+`storage/app/ems-inputs/sinipian-historical`. Keep the default mounts unchanged.
+Create a demonstration revision with **Sinipian historical demonstration**
+selected, import the hash-pinned jurisdiction JSON for cluster 10270021,
+validate it, then select the full-face demo BDT. The resulting OBT follows
+the named reviewer approval and prepared-package flow.
+
 Implemented 2026-11-15. This is a bounded local workflow, not commissioned election infrastructure.
 
 ## Activation

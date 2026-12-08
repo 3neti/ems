@@ -40,6 +40,15 @@ final class EmsWorkspaceController extends Controller
         }
 
         $reference = $this->referenceFace($selected, $source);
+        $inputSets = [];
+        foreach (config('ems.input_sets', []) as $key => $mount) {
+            if ($mount['election_id'] === $election
+                && is_file($mount['root']."/rules/{$election}/rules.json")
+                && is_file($mount['root']."/candidates/{$election}/candidates.json")) {
+                $inputSets[] = ['id' => $key, 'label' => $mount['label']];
+            }
+        }
+        $inputSet = $selected ? $store->inputSet($selected) : null;
         $choices = $designs->choices($election);
         $fullFace = $this->canGenerateReferenceDemo($selected, $source, $reference);
         if ($fullFace) {
@@ -49,6 +58,7 @@ final class EmsWorkspaceController extends Controller
         $compared = $fullFace && is_string($run) && $demo->pdf($selected->id, $run, $reference['sha256']) !== null;
 
         return Inertia::render('Ems/Workspace', ['election' => $election, 'operator' => ['name' => $request->user()->name, 'role' => $store->role($request->user(), $election)], 'revisions' => $revisions, 'selected' => $selected, 'source' => $source, 'validations' => $validations, 'runs' => $runs, 'designs' => $choices, 'referenceDesignHash' => $fullFace ? GenerateReferenceBallotDemo::DESIGN_SHA256 : null, 'designColors' => array_keys(BallotDesignTemplate::palette()),
+            'inputSets' => $inputSets, 'selectedInputSet' => $inputSet,
             'referenceDemo' => $compared ? ['sha256' => $reference['sha256'], 'url' => route('ems.workspace.reference-demo', ['id' => $selected->id, 'run' => $run], false)] : null,
             'referenceBallot' => $reference ? ['label' => $reference['label'], 'pages' => count($reference['page_sha256'] ?? []), 'url' => route('ems.workspace.reference-ballot', ['id' => $selected->id], false)] : null]);
     }
@@ -193,6 +203,9 @@ final class EmsWorkspaceController extends Controller
             $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
             $reference = $this->referenceFace($revision, $source);
             abort_unless($this->canGenerateReferenceDemo($revision, $source, $reference), 404);
+            if ($store->inputSet($revision) === 'sinipian-historical-demo') {
+                return $this->perform(fn () => $service->generate($request->user(), $id, fullFaceDemo: true), true);
+            }
             try {
                 $run = $demo->generate($id, $reference);
             } catch (\RuntimeException $exception) {

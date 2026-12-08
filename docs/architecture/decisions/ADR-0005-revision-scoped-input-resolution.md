@@ -1,6 +1,6 @@
 # ADR-0005: Revision-Scoped Electoral Inputs
 
-Status: Proposed
+Status: Accepted; bounded implementation verified
 
 ## Problem
 

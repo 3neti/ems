@@ -18,19 +18,21 @@ final readonly class ElectionAuthoring
 {
     public function __construct(private AuthoringStore $store, private ElectionSourceVerifier $sources, private JurisdictionStyleResolver $resolver) {}
 
-    public function dependencies(): array
+    public function dependencies(?string $inputSet = null): array
     {
-        $source = $this->sources->sources();
-
-        return ['election_id' => $source->electionId, 'pop_sha256' => $source->pop->hash(), 'rules_sha256' => $source->rules->hash(), 'candidates_sha256' => $source->candidates->hash(), 'reference_sha256' => $source->referenceData->hash()];
+        return $this->sources->sources(inputSet: $inputSet)->dependencies();
     }
 
     public function create(User $user, array $data): string
     {
         $election = (string) config('ems.election_id');
         $this->store->authorize($user, $election, 'create');
-        $data = validator($data, ['title' => 'required|string|max:200', 'election_date' => 'required|date_format:Y-m-d', 'languages' => 'required|array|min:1', 'languages.*' => 'required|string|max:30|distinct', 'demonstration' => 'required|boolean'])->validate();
-        $dependencies = $this->dependencies();
+        $data = validator($data, ['title' => 'required|string|max:200', 'election_date' => 'required|date_format:Y-m-d', 'languages' => 'required|array|min:1', 'languages.*' => 'required|string|max:30|distinct', 'demonstration' => 'required|boolean', 'input_set' => 'nullable|string|max:100'])->validate();
+        $inputSet = $data['input_set'] ?? null;
+        if ($inputSet !== null && ! $data['demonstration']) {
+            throw new RuntimeException('A registered historical input set requires a demonstration revision.');
+        }
+        $dependencies = $this->dependencies($inputSet);
         if ($data['languages'] !== ['en']) {
             throw new RuntimeException('This renderer slice supports English only.');
         }
@@ -57,6 +59,10 @@ final readonly class ElectionAuthoring
             $revision = $this->store->revision($id, true);
             $this->store->authorize($user, $revision->election_code, 'import');
             $this->assertDraft($revision, $version);
+            $inputSet = $this->store->inputSet($revision);
+            if ($inputSet !== null && (config('ems.input_sets', [])[$inputSet]['cluster_id'] ?? null) !== $metadata['cluster_id']) {
+                throw new RuntimeException('The source cluster does not match the registered historical input set.');
+            }
             DB::table('ems_source_imports')->insert(['id' => (string) Str::uuid(), 'revision_id' => $id, 'revision_version' => $version + 1, 'source_bytes' => $bytes, 'sha256' => $metadata['sha256'], 'source_reference' => $metadata['reference'], 'source_version' => $metadata['source_version'], 'cluster_id' => $metadata['cluster_id'], 'label' => $metadata['label'], 'imported_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ems_revisions')->where('id', $id)->update(['version' => $version + 1, 'updated_at' => now()]);
             $this->store->event($user, $revision->election_code, 'source.imported', ['revision_id' => $id, 'version' => $version + 1, 'sha256' => $metadata['sha256']]);
@@ -78,7 +84,7 @@ final readonly class ElectionAuthoring
             try {
                 $this->assertDependencies($revision);
                 $configuration = (new LoadJurisdictionConfiguration)->fromJson($source->source_bytes, $source->sha256, $source->source_reference, $source->source_version, $revision->demonstration ? 'reviewed_demo' : 'approved');
-                $inputs = $this->sources->sources();
+                $inputs = $this->sources->sources(inputSet: $this->store->inputSet($revision));
                 $this->resolver->resolve($inputs->pop, $inputs->candidates, $configuration, $source->cluster_id, $source->label, (bool) $revision->demonstration);
             } catch (\Throwable $exception) {
                 $issues[] = $exception->getMessage();
@@ -137,7 +143,7 @@ final readonly class ElectionAuthoring
 
     public function assertDependencies(object $revision): void
     {
-        if ($revision->dependencies !== CanonicalJson::encode($this->dependencies())) {
+        if ($revision->dependencies !== CanonicalJson::encode($this->dependencies($this->store->inputSet($revision)))) {
             throw new RuntimeException('Mounted package inputs changed; create a new working revision.');
         }
     }

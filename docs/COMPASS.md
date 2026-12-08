@@ -62,9 +62,11 @@ ADR-0004 adds a Sinipian full-face demo and synchronized reference comparison.
 Both pages passed Safari verification. An isolated named revision generated
 the same full-face PDF, verified 254 controls across nine contests, recorded
 `approved_demo`, and bound 0066A, 0067A and 0068A to that exact PDF.
-Next: make the same historical workflow available in the live workspace
-after resolving revision-scoped input selection in ADR-0005. Independently
-reviewed electoral inputs remain a separate acceptance gate.
+ADR-0005 adds revision-scoped historical inputs and exposes full-face review
+for revisions using the registered Sinipian set. The isolated full-face
+approval and package run passed with scoped inputs. Next: authenticated
+browser acceptance of the live named workflow. Independently reviewed
+electoral inputs remain a separate acceptance gate.
 
 2026-11-17: extracted structured BDT `santa-teresita-a4` v1.0.0 into ballot-pdf.
 Existing EMS generation actions now apply the versioned design and bind its hash

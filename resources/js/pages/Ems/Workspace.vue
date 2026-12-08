@@ -2,10 +2,11 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import PdfPreview from './PdfPreview.vue';
-const props = defineProps({ election: String, operator: Object, revisions: Array, selected: Object, source: Object, validations: Array, runs: Array, designs: Array, designColors: Array, referenceBallot: Object, referenceDemo: Object, referenceDesignHash: String });
+const props = defineProps({ election: String, operator: Object, revisions: Array, selected: Object, source: Object, validations: Array, runs: Array, designs: Array, designColors: Array, referenceBallot: Object, referenceDemo: Object, referenceDesignHash: String, inputSets: Array, selectedInputSet: String });
 const administrator = computed(() => props.operator.role === 'administrator');
 const reviewer = computed(() => ['administrator', 'reviewer'].includes(props.operator.role));
-const create = useForm({ title: '', election_date: '', languages: ['en'], demonstration: true });
+const create = useForm({ title: '', election_date: '', languages: ['en'], demonstration: true, input_set: null });
+watch(() => create.input_set, value => { if (value) create.demonstration = true; });
 const upload = useForm({ version: props.selected?.version, source: null, sha256: '', reference: '', source_version: '', cluster_id: '', label: '' });
 const validate = useForm({ version: props.selected?.version, reference: '', confirmed: false });
 const generate = useForm({ design_sha256: '' });
@@ -30,13 +31,20 @@ const errors = computed(() => ({ ...create.errors, ...upload.errors, ...validate
                 <details v-if="administrator" :open="!revisions.length"><summary>New working revision</summary><form @submit.prevent="create.post('/ems/workspace/revisions')">
                     <label>Election title<input v-model="create.title" required maxlength="200" /></label>
                     <label>Election date<input v-model="create.election_date" type="date" required /></label>
-                    <label class="check"><input v-model="create.demonstration" type="checkbox" />Demonstration data</label>
+                    <label v-if="inputSets?.length">Electoral input set
+                        <select v-model="create.input_set" class="block w-full bg-zinc-800 border border-zinc-500 p-2 mt-2">
+                            <option :value="null">Default election inputs</option>
+                            <option v-for="set in inputSets" :key="set.id" :value="set.id">{{ set.label }}</option>
+                        </select>
+                    </label>
+                    <label class="check"><input v-model="create.demonstration" type="checkbox" :disabled="!!create.input_set" />Demonstration data</label>
                     <p>Language: English. Additional rendering languages are not commissioned.</p>
                     <button :disabled="create.processing">Create revision</button>
                 </form></details>
             </aside>
             <section v-if="selected" class="details">
                 <h2>{{ selected.title }}</h2><p class="state">{{ selected.state }} / version {{ selected.version }} / {{ selected.election_date }}</p>
+                <p v-if="selectedInputSet">Electoral input set: {{ inputSets?.find(set => set.id === selectedInputSet)?.label ?? selectedInputSet }}</p>
                 <section v-if="referenceBallot" class="grid gap-4" :class="{ 'xl:grid-cols-2': referenceDemo }">
                     <label v-if="referenceBallot.pages" class="xl:col-span-full">
                         Ballot comparison page

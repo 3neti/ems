@@ -1,5 +1,21 @@
 # EMS Implementation Status
 
+## Revision-Scoped Historical Inputs
+
+Named revisions can choose the registered Sinipian historical demonstration
+set. The input-set identity and hashes are pinned at creation and resolved
+again at validation, generation, approval, and compilation. Default
+revisions keep their original dependency shape. An unavailable or changed
+historical mount never falls back to default.
+
+The demo set is mounted locally at
+`storage/app/ems-inputs/sinipian-historical`. The isolated scoped run
+`fafa3968-3115-494b-adf2-2a8ac9437e7d` produced full-face demo approval
+and three packages bound to the exact PDF. The original live approved
+bundle re-verified against the default set with its prior hash.
+The test suite passed (99 tests, 550 assertions), as did the frontend build.
+Browser acceptance of the new revision flow remains pending.
+
 ## Sinipian Full-Face Approval and Package Binding
 
 The isolated named historical run generated the full-face OBT for cluster

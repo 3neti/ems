@@ -50,7 +50,10 @@ final readonly class ReviewObtWorkflow
         if (! in_array($review['status'] ?? null, ['approved', 'reviewed_demo'], true)) {
             throw new RuntimeException('Source must have an explicit reviewed status.');
         }
-        $inputs = $this->sources->sources();
+        if ($binding !== null) {
+            app(AuthoringStore::class)->assertBinding($binding, true);
+        }
+        $inputs = $this->sources->sources(inputSet: $binding['dependencies']['input_set'] ?? null);
         $request = ['cluster_id' => $cluster, 'label' => $label, 'source_review' => $review, 'rules_sha256' => $inputs->rules->hash()];
         if ($electionTitle !== null) {
             if (trim($electionTitle) === '') {
@@ -59,7 +62,6 @@ final readonly class ReviewObtWorkflow
             $request['election_title'] = $electionTitle;
         }
         if ($binding !== null) {
-            app(AuthoringStore::class)->assertBinding($binding, true);
             $request['authoring'] = $binding;
         }
         $style = $this->resolve($source, $request, $inputs);
@@ -84,7 +86,7 @@ final readonly class ReviewObtWorkflow
 
     public function inspect(string $id): array
     {
-        return $this->inspectWithSources($id, $this->sources->sources());
+        return $this->inspectWithSources($id, $this->bundleSources($id));
     }
 
     private function inspectWithSources(string $id, VerifiedElectionSources $inputs): array
@@ -192,14 +194,29 @@ final readonly class ReviewObtWorkflow
 
     public function inputs(string $id): VerifiedElectionInputs
     {
-        $sources = $this->sources->sources();
+        $sources = $this->bundleSources($id);
         $bundle = $this->inspectWithSources($id, $sources);
         if ($bundle['approval'] === null) {
             throw new RuntimeException('OBT must be approved before package binding.');
         }
 
-        return new VerifiedElectionInputs($sources->electionId, $sources->pop, $sources->rules, $sources->candidates, $bundle['manifest']['obt_sha256'], $bundle['manifest']['ballot_style_id'], $sources->referenceData,
-            ['bundle_id' => $id, 'bundle_sha256' => $bundle['fingerprint'], 'mapping_sha256' => $bundle['manifest']['mapping_sha256'], 'approval_sha256' => hash('sha256', $this->bytes($this->directory($id).'/approval.json')), 'approval_status' => $bundle['approval']['status'], 'cluster_id' => $bundle['request']['cluster_id']], $bundle['style']['contests']);
+        $approval = ['bundle_id' => $id, 'bundle_sha256' => $bundle['fingerprint'], 'mapping_sha256' => $bundle['manifest']['mapping_sha256'], 'approval_sha256' => hash('sha256', $this->bytes($this->directory($id).'/approval.json')), 'approval_status' => $bundle['approval']['status'], 'cluster_id' => $bundle['request']['cluster_id']];
+        if ($sources->inputSet !== null) {
+            $approval['input_set'] = $sources->inputSet;
+        }
+
+        return new VerifiedElectionInputs($sources->electionId, $sources->pop, $sources->rules, $sources->candidates, $bundle['manifest']['obt_sha256'], $bundle['manifest']['ballot_style_id'], $sources->referenceData, $approval, $bundle['style']['contests']);
+    }
+
+    private function bundleSources(string $id): VerifiedElectionSources
+    {
+        $request = $this->json($this->directory($id).'/review-request.json');
+        $binding = $request['authoring'] ?? null;
+        if ($binding !== null) {
+            app(AuthoringStore::class)->assertBinding($binding);
+        }
+
+        return $this->sources->sources(inputSet: $binding['dependencies']['input_set'] ?? null);
     }
 
     public function pdf(string $id): string
@@ -212,9 +229,13 @@ final readonly class ReviewObtWorkflow
     private function resolve(string $source, array $request, VerifiedElectionSources $inputs): ResolvedObtStyle
     {
         $review = $request['source_review'];
+        if ($inputs->inputSet !== null && ($review['status'] !== 'reviewed_demo'
+            || ($request['cluster_id'] ?? null) !== (config('ems.input_sets', [])[$inputs->inputSet]['cluster_id'] ?? null))) {
+            throw new RuntimeException('Registered historical inputs may only be used for their demonstration cluster.');
+        }
         $configuration = (new LoadJurisdictionConfiguration)->fromJson($source, $review['sha256'], $review['reference'], $review['version'], $review['status']);
         if (isset($request['authoring'])) {
-            $dependencies = ['election_id' => $inputs->electionId, 'pop_sha256' => $inputs->pop->hash(), 'rules_sha256' => $inputs->rules->hash(), 'candidates_sha256' => $inputs->candidates->hash(), 'reference_sha256' => $inputs->referenceData->hash()];
+            $dependencies = $inputs->dependencies();
             if (CanonicalJson::encode($dependencies) !== CanonicalJson::encode($request['authoring']['dependencies'])) {
                 throw new RuntimeException('Database revision inputs are stale.');
             }

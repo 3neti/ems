@@ -83,4 +83,9 @@ final class AuthoringStore
     {
         return hash('sha256', CanonicalJson::encode(['sha256' => $source->sha256, 'reference' => $source->source_reference, 'version' => $source->source_version, 'cluster' => $source->cluster_id, 'label' => $source->label]));
     }
+
+    public function inputSet(object $revision): ?string
+    {
+        return json_decode($revision->dependencies, true, 512, JSON_THROW_ON_ERROR)['input_set'] ?? null;
+    }
 }

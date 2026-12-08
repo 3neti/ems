@@ -523,6 +523,51 @@ it('runs named login and database authoring through the actual PDF approval and 
     $this->get('/ems/workspace')->assertRedirect('/ems/operator/login');
 });
 
+it('pins a registered input set without invalidating an approved default bundle', function (): void {
+    $operator = emsNamedUser();
+    ['fixture' => $fixture, 'service' => $service, 'id' => $defaultId, 'bytes' => $bytes, 'metadata' => $metadata] = emsDatabaseRevision($operator);
+    $service->import($operator, $defaultId, 1, $bytes, $metadata);
+    expect($service->validateSource($operator, $defaultId, 2, 'DEFAULT-REVIEW'))->toBeTrue();
+    $workflow = app(ReviewObtWorkflow::class);
+    $defaultBundle = $service->generate($operator, $defaultId);
+    $workflow->approve($defaultBundle, $workflow->inspect($defaultBundle)['fingerprint'], 'Test reviewer', 'DEFAULT-APPROVAL', $operator->id);
+    $original = $workflow->inspect($defaultBundle);
+
+    $root = $fixture['root'].'/historical';
+    foreach (['rules' => 'rules.json', 'candidate' => 'candidates.json'] as $kind => $name) {
+        $directory = $root.'/'.($kind === 'candidate' ? 'candidates' : 'rules').'/TEST';
+        File::ensureDirectoryExists($directory);
+        File::copy(config('ems.'.$kind.'_root').'/TEST/'.$name, $directory.'/'.$name);
+    }
+    updateEmsJson($root.'/candidates/TEST/candidates.json', function (array $data): array {
+        $data['candidates'][0]['ballot_name'] = 'Scoped Candidate';
+
+        return $data;
+    });
+    config(['ems.input_sets.historical' => ['election_id' => 'TEST', 'cluster_id' => 'CP-001', 'label' => 'Historical demo', 'root' => $root]]);
+    $create = ['title' => 'Scoped', 'election_date' => '2025-05-12', 'languages' => ['en'], 'demonstration' => true, 'input_set' => 'historical'];
+    expect(fn () => $service->create($operator, ['demonstration' => false] + $create))->toThrow(RuntimeException::class, 'requires a demonstration');
+    expect(fn () => $service->create($operator, ['input_set' => '../historical'] + $create))->toThrow(RuntimeException::class, 'unavailable');
+    $scoped = $service->create($operator, $create);
+    $service->import($operator, $scoped, 1, $bytes, $metadata);
+    expect($service->validateSource($operator, $scoped, 2, 'SCOPED-REVIEW'))->toBeTrue();
+    $bundle = $service->generate($operator, $scoped);
+    $inspected = $workflow->inspect($bundle);
+    expect($inspected['request']['authoring']['dependencies']['input_set'])->toBe('historical')
+        ->and(json_encode($inspected['style']))->toContain('Scoped Candidate');
+    $workflow->approve($bundle, $inspected['fingerprint'], 'Test reviewer', 'SCOPED-APPROVAL', $operator->id);
+    $inputs = $workflow->inputs($bundle);
+    expect($inputs->obtApproval['approval_status'])->toBe('approved_demo')
+        ->and($inputs->obtApproval['input_set'])->toBe('historical')
+        ->and($workflow->inspect($defaultBundle))->toEqual($original);
+    $packages = app(\App\Ems\Compilation\CompilePrecinctPackage::class)->compileVerifiedCluster($inputs, 'CP-001');
+    expect($packages[0]->package['obt_hash'])->toBe($inspected['manifest']['obt_sha256'])
+        ->and($packages[0]->manifest['inputs']['approved_obt']['input_set'])->toBe('historical');
+    File::delete($root.'/rules/TEST/rules.json');
+    expect(fn () => $workflow->inspect($bundle))->toThrow(RuntimeException::class, 'missing')
+        ->and($workflow->inspect($defaultBundle))->toEqual($original);
+});
+
 it('rejects stale imports and preserves prior source bytes while freezing validated revisions', function (): void {
     $user = emsNamedUser();
     ['service' => $service, 'id' => $id, 'bytes' => $bytes, 'metadata' => $metadata] = emsDatabaseRevision($user);
