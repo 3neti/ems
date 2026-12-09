@@ -16,6 +16,11 @@ passed. Signed-in Chrome acceptance confirmed no candidate totals during
 Voting, working Play/Pause/Next event after Close Polls, all 566 scan events
 and 251 tally rows, and successful opening of the verified return PDF.
 
+For another checkout, copy or symlink the original FTS and full-run evidence
+directories into that mount as `fts` and `full`, respectively. EMS checks
+the pinned evidence hashes and does not substitute fixtures if they are
+absent or changed. These local evidence directories are not Git content.
+
 ## Precinct Rehearsal: Strict Scan Reconciliation
 
 ADR-0006 adds a separate ballot-pdf scan path. It verifies the signed close

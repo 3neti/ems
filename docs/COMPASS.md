@@ -68,6 +68,11 @@ approval and package run passed with scoped inputs. Next: authenticated
 browser acceptance of the live named workflow. Independently reviewed
 electoral inputs remain a separate acceptance gate.
 
+The Sinipian rehearsal passed the viewer-marked ballot, 10-voter FTS, and
+565-voter digital scan and signed return checks. Signed-in Chrome acceptance
+of the EMS read-only replay passed. Next: resume the separate reviewed
+electoral-input and live named authoring acceptance gates.
+
 2026-11-17: extracted structured BDT `santa-teresita-a4` v1.0.0 into ballot-pdf.
 Existing EMS generation actions now apply the versioned design and bind its hash
 in new OBT review bundles. Names are fixed; candidate controls remain interactive.
