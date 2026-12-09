@@ -61,8 +61,16 @@ it('walks the mounted verified replay without disclosing totals before close', f
 it('rejects an incorrect PIN without storing or flashing the submitted fields', function (): void {
     Storage::fake('local');
     $this->actingAs(sinipianReplayOperator());
-    $this->post('/ems/workspace/fts-seal', ['mobile' => '09123450042', 'role' => 'member', 'pin' => '9999'])
+    $this->post('/ems/workspace/fts-seal', ['full_name' => 'Maria Demo', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '9999'])
         ->assertRedirect('/ems/workspace/fts-seal')->assertSessionHasErrors('pin')->assertSessionMissing('_old_input');
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('requires a declared name without flashing the submitted fields', function (): void {
+    Storage::fake('local');
+    $this->actingAs(sinipianReplayOperator());
+    $this->post('/ems/workspace/fts-seal', ['full_name' => '   ', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
+        ->assertSessionHasErrors('full_name')->assertSessionMissing('_old_input');
     expect(Storage::disk('local')->allFiles())->toBe([]);
 });
 
@@ -73,7 +81,7 @@ it('blocks a demo attestation when verified FTS reconciliation is unavailable', 
     $this->get($url)->assertRedirect('/ems/operator/login');
     $this->actingAs($operator);
     config(['ems.sinipian_rehearsal_root' => storage_path('unmounted-rehearsal')]);
-    $this->post($url, ['mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])->assertServiceUnavailable();
+    $this->post($url, ['full_name' => 'Maria Demo', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])->assertServiceUnavailable();
     expect(Storage::disk('local')->allFiles())->toBe([]);
 });
 
@@ -89,7 +97,7 @@ it('blocks a correct PIN when the mounted FTS scan report has changed', function
     $disk->put('evidence/fts/scan-report.json', '{"reconciled":false,"accepted_count":10}');
     $this->actingAs(sinipianReplayOperator());
     config(['ems.sinipian_rehearsal_root' => $disk->path('evidence')]);
-    $this->post('/ems/workspace/fts-seal', ['mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
+    $this->post('/ems/workspace/fts-seal', ['full_name' => 'Maria Demo', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
         ->assertServiceUnavailable();
     expect($disk->allFiles('ems/restricted-ceremony-journal'))->toBe([]);
 });
@@ -102,18 +110,19 @@ it('stores an encrypted self-declared officer attestation without the PIN', func
     $operator = sinipianReplayOperator();
     $this->actingAs($operator);
     $url = '/ems/workspace/fts-seal';
-    $this->post($url, ['mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
+    $this->post($url, ['full_name' => 'Maria Demo', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
         ->assertRedirect($url)->assertSessionMissing('_old_input');
     $files = Storage::disk('local')->allFiles('ems/restricted-ceremony-journal');
     expect($files)->toHaveCount(1);
     $encrypted = Storage::disk('local')->get($files[0]);
-    expect($encrypted)->not->toContain('+639123450042');
+    expect($encrypted)->not->toContain('+639123450042', 'Maria Demo');
     $entry = json_decode(Crypt::decryptString($encrypted), true, flags: JSON_THROW_ON_ERROR);
     expect($entry)->toMatchArray([
-        'mobile_number' => '+639123450042', 'declared_role' => 'member', 'ems_operator_id' => (string) $operator->id,
+        'declared_full_name' => 'Maria Demo', 'mobile_number' => '+639123450042',
+        'declared_role' => 'member', 'ems_operator_id' => (string) $operator->id,
         'identity_status' => 'self_declared_unverified', 'verified_fts_ballots' => 10,
     ])->not->toHaveKey('pin');
     $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-        ->component('Ems/FtsSeal', false)->where('receipt', $entry['id'])->missing('mobile')->missing('pin'));
+        ->component('Ems/FtsSeal', false)->where('receipt', $entry['id'])->missing('full_name')->missing('mobile')->missing('pin'));
     $this->get('/ems/workspace/rehearsal')->assertInertia(fn (AssertableInertia $page) => $page->where('step', 0));
 });

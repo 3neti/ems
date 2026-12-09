@@ -20,7 +20,7 @@ final class RecordSinipianFtsSeal
         return $evidence;
     }
 
-    public function execute(string $mobile, string $role, string $operatorId): string
+    public function execute(string $fullName, string $mobile, string $role, string $operatorId): string
     {
         $evidence = $this->evidence();
         $id = (string) Str::uuid();
@@ -33,6 +33,7 @@ final class RecordSinipianFtsSeal
             'cluster_id' => '10270021',
             'recorded_at' => now()->toIso8601String(),
             'ems_operator_id' => $operatorId,
+            'declared_full_name' => $fullName,
             'declared_role' => $role,
             'mobile_number' => $mobile,
             'identity_status' => 'self_declared_unverified',

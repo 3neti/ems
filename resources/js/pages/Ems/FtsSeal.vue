@@ -2,7 +2,7 @@
 import { Link, useForm } from '@inertiajs/vue3';
 
 const props = defineProps({ evidence: Object, roles: Object, receipt: String, submitUrl: String, workspaceUrl: String });
-const form = useForm({ mobile: '', role: '', pin: '' });
+const form = useForm({ full_name: '', mobile: '', role: '', pin: '' });
 
 function submit() {
     form.post(props.submitUrl, {
@@ -26,6 +26,10 @@ function submit() {
                 Demo attestation recorded. Reference: <code>{{ receipt }}</code>
             </p>
             <form v-else class="grid max-w-sm gap-4" @submit.prevent="submit">
+                <label class="grid gap-1">Declared full name
+                    <input v-model.trim="form.full_name" type="text" autocomplete="off" maxlength="150" required class="rounded border border-stone-500 bg-stone-900 p-2" />
+                    <span v-if="form.errors.full_name" role="alert" class="text-red-300">{{ form.errors.full_name }}</span>
+                </label>
                 <label class="grid gap-1">Mobile number
                     <input v-model.trim="form.mobile" type="tel" inputmode="tel" autocomplete="off" maxlength="13" required class="rounded border border-stone-500 bg-stone-900 p-2" />
                     <span v-if="form.errors.mobile" role="alert" class="text-red-300">{{ form.errors.mobile }}</span>

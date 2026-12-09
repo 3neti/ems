@@ -28,7 +28,8 @@ final class EmsFtsSealController extends Controller
     public function store(Request $request, RecordSinipianFtsSeal $seal): RedirectResponse
     {
         $this->requireDemonstration($request);
-        $validator = Validator::make($request->only('mobile', 'role', 'pin'), [
+        $validator = Validator::make($request->only('full_name', 'mobile', 'role', 'pin'), [
+            'full_name' => ['required', 'string', 'max:150'],
             'mobile' => ['required', 'string', 'regex:/\A(?:09|\+639)[0-9]{9}\z/'],
             'role' => ['required', Rule::in(array_keys(RecordSinipianFtsSeal::Roles))],
             'pin' => ['required', 'string', 'regex:/\A[0-9]{4}\z/'],
@@ -44,7 +45,7 @@ final class EmsFtsSealController extends Controller
             return to_route('ems.workspace.fts-seal', status: 303)->withErrors(['pin' => 'The PIN must match the last four digits of the mobile number.']);
         }
         $mobile = str_starts_with($data['mobile'], '+63') ? $data['mobile'] : '+63'.substr($data['mobile'], 1);
-        $id = $seal->execute($mobile, $data['role'], (string) $request->user()->getAuthIdentifier());
+        $id = $seal->execute($data['full_name'], $mobile, $data['role'], (string) $request->user()->getAuthIdentifier());
 
         return to_route('ems.workspace.fts-seal', status: 303)->with('ems.fts_receipt', $id);
     }
