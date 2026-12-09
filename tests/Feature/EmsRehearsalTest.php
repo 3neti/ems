@@ -126,3 +126,50 @@ it('stores an encrypted self-declared officer attestation without the PIN', func
         ->component('Ems/FtsSeal', false)->where('receipt', $entry['id'])->missing('full_name')->missing('mobile')->missing('pin'));
     $this->get('/ems/workspace/rehearsal')->assertInertia(fn (AssertableInertia $page) => $page->where('step', 0));
 });
+
+it('blocks opening on a wrong PIN and on a ledger with remnant data', function (): void {
+    Storage::fake('local');
+    $this->actingAs(sinipianReplayOperator());
+    $url = '/ems/workspace/precinct-opening';
+    $values = ['full_name' => 'Demo Officer', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'];
+    $this->post($url, ['pin' => '9999'] + $values)->assertSessionHasErrors('pin')->assertSessionMissing('_old_input');
+    $source = config('ems.sinipian_rehearsal_root');
+    if (! is_file($source.'/fts/simulated-seal.json')) {
+        $this->markTestSkipped('Local Sinipian evidence is not mounted.');
+    }
+    $disk = Storage::disk('local');
+    foreach (['full/proof.json', 'full/opening-reference.json', 'fts/simulated-seal.json', 'fts/scan-report.json', 'fts/election-day/opening-report.json'] as $file) {
+        $disk->put('evidence/'.$file, file_get_contents($source.'/'.$file));
+    }
+    config(['ems.sinipian_rehearsal_root' => $disk->path('evidence')]);
+    $disk->put('evidence/fts/election-day/ledger/acceptance-remnant.json', '{}');
+    $this->post($url, $values)->assertConflict();
+    $disk->put('evidence/fts/simulated-seal.json', '{"status":"unverified"}');
+    $this->post($url, $values)->assertServiceUnavailable();
+    expect($disk->allFiles('ems/restricted-ceremony-journal'))->toBe([]);
+});
+
+it('records an encrypted opening attestation and exposes only printable zero evidence', function (): void {
+    if (! is_dir(config('ems.sinipian_rehearsal_root').'/fts/election-day/ledger')) {
+        $this->markTestSkipped('Local Sinipian opening ledger is not mounted.');
+    }
+    Storage::fake('local');
+    $this->actingAs(sinipianReplayOperator())->withSession(['ems.sinipian_replay' => 3]);
+    $url = '/ems/workspace/precinct-opening';
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('evidence.accepted', 0)->where('zeroReport', null));
+    $this->post($url, ['full_name' => 'Demo Officer', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'])
+        ->assertRedirect($url)->assertSessionMissing('_old_input');
+    $disk = Storage::disk('local');
+    $files = $disk->allFiles('ems/restricted-ceremony-journal');
+    expect($files)->toHaveCount(1);
+    $entry = json_decode(Crypt::decryptString($disk->get($files[0])), true, flags: JSON_THROW_ON_ERROR);
+    expect($entry)->toMatchArray([
+        'action' => 'polls.open', 'declared_full_name' => 'Demo Officer', 'declared_role' => 'member',
+        'mobile_number' => '+639123450042', 'identity_status' => 'self_declared_unverified',
+    ])->not->toHaveKey('pin');
+    $this->get($url)->assertOk()->assertDontSee('Demo Officer')->assertDontSee('+639123450042')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('zeroReport.id', $entry['id'])->where('zeroReport.accepted', 0)->where('zeroReport.votes', 0)
+        ->missing('zeroReport.mobile_number')->missing('zeroReport.declared_full_name'))
+        ->assertSessionHas('ems.sinipian_replay', 3);
+});

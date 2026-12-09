@@ -21,6 +21,8 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
         Route::get('/workspace', [EmsWorkspaceController::class, 'index'])->name('workspace');
         Route::get('/workspace/fts-seal', [EmsFtsSealController::class, 'show'])->name('workspace.fts-seal');
         Route::post('/workspace/fts-seal', [EmsFtsSealController::class, 'store'])->name('workspace.fts-seal.store');
+        Route::get('/workspace/precinct-opening', [EmsFtsSealController::class, 'show'])->name('workspace.opening');
+        Route::post('/workspace/precinct-opening', [EmsFtsSealController::class, 'store'])->name('workspace.opening.store');
         Route::get('/workspace/rehearsal', [EmsRehearsalController::class, 'show'])->name('workspace.rehearsal');
         Route::post('/workspace/rehearsal', [EmsRehearsalController::class, 'advance'])->name('workspace.rehearsal.advance');
         Route::get('/workspace/rehearsal/return', [EmsRehearsalController::class, 'electionReturn'])->name('workspace.rehearsal.return');

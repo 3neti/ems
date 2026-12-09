@@ -1,5 +1,15 @@
 # EMS Implementation Status
 
+## Sinipian Election-Day Opening Exercise
+
+The opening exercise verifies the pinned FTS seal and opening evidence, and
+requires the mounted election-day ledger to contain no files. It records a
+separate encrypted, self-declared officer attestation using the same PIN
+confirmation as FTS. Its printable demo zero report shows zero accepted
+ballots, zero votes, the separate FTS test-ballot count, and a receipt
+reference without officer details. The exercise does not open a live
+polling device or change the verified replay.
+
 ## Sinipian FTS Seal Attestation Exercise
 
 A separate named-workspace exercise records a self-declared full name,
