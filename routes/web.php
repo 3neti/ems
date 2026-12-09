@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\EmsCompilationController;
+use App\Http\Controllers\EmsFtsSealController;
 use App\Http\Controllers\EmsObtController;
 use App\Http\Controllers\EmsOperatorController;
 use App\Http\Controllers\EmsRehearsalController;
@@ -18,6 +19,8 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
     Route::post('/operator/logout', [EmsOperatorController::class, 'logout'])->name('operator.logout');
     Route::middleware(EmsOperatorGate::class)->group(function (): void {
         Route::get('/workspace', [EmsWorkspaceController::class, 'index'])->name('workspace');
+        Route::get('/workspace/fts-seal', [EmsFtsSealController::class, 'show'])->name('workspace.fts-seal');
+        Route::post('/workspace/fts-seal', [EmsFtsSealController::class, 'store'])->name('workspace.fts-seal.store');
         Route::get('/workspace/rehearsal', [EmsRehearsalController::class, 'show'])->name('workspace.rehearsal');
         Route::post('/workspace/rehearsal', [EmsRehearsalController::class, 'advance'])->name('workspace.rehearsal.advance');
         Route::get('/workspace/rehearsal/return', [EmsRehearsalController::class, 'electionReturn'])->name('workspace.rehearsal.return');

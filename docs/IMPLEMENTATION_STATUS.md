@@ -1,5 +1,14 @@
 # EMS Implementation Status
 
+## Sinipian FTS Seal Attestation Exercise
+
+A separate named-workspace exercise records a self-declared mobile number
+and role after the mounted ten-ballot FTS evidence verifies. The last four
+digits act as a confirmation PIN, not identity or appointment verification.
+The application encrypts the private journal entry; the PIN is not stored
+and the workspace displays only a receipt reference. The exercise does not
+modify the verified replay, seal a device, or open polls.
+
 ## Sinipian Ceremony Replay
 
 The named Election Workspace presents the verified 565-voter historical
