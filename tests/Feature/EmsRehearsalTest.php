@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use LBHurtado\BallotPdf\Infrastructure\Storage\FilesystemAcceptanceLedger;
 use LBHurtado\BallotPdf\Infrastructure\Verification\ZbarPdfQrScanner;
 
 uses(RefreshDatabase::class);
@@ -184,7 +185,7 @@ it('requires an opening attestation before issuing a voter control number', func
     expect(Storage::disk('local')->allFiles())->toBe([]);
 });
 
-it('attests a spoil and accepts one replacement PDF without exposing a tally', function (): void {
+it('attests spoilage, accepts one replacement, and freezes the reconciled ledger without exposing a tally', function (): void {
     $worker = config('ems.sinipian_voting_worker');
     $inputs = config('ems.sinipian_voting_inputs');
     if (! is_file($worker) || ! is_file($inputs) || ! is_dir(config('ems.sinipian_rehearsal_root').'/fts/election-day/ledger')) {
@@ -200,6 +201,7 @@ it('attests a spoil and accepts one replacement PDF without exposing a tally', f
     $first = Crypt::decryptString(session('ems.voting_control'));
     $this->get($url.'/ballot')->assertNotFound();
     $this->post($url.'/redeem', ['control' => $first])->assertRedirect($url);
+    $this->post($url.'/close', $officer)->assertConflict();
     $this->post($url.'/redeem', ['control' => $first])->assertConflict();
     $this->get($url.'/ballot')->assertDownload('sinipian-demo-ballot.pdf');
     $this->post($url.'/spoil', ['pin' => '9999'] + $officer)->assertSessionHasErrors('pin');
@@ -244,5 +246,40 @@ it('attests a spoil and accepts one replacement PDF without exposing a tally', f
         'identity_status' => 'self_declared_unverified',
     ])->not->toHaveKey('pin');
     expect($spoil['spoiled_serial'])->toEndWith('-001');
+    $this->post($url.'/close', ['pin' => '9999'] + $officer)
+        ->assertSessionHasErrors('pin')->assertSessionMissing('_old_input');
+    $ledgerPath = $disk->path($directory.'/2/ledger');
+    $ledger = new FilesystemAcceptanceLedger($ledgerPath);
+    expect($ledger->isClosed())->toBeFalse();
+    $pdfPath = $directory.'/2/worm/pdf/'.$receipt['ballot_serial'].'.pdf';
+    $pdfBytes = $disk->get($pdfPath);
+    $disk->put($pdfPath, 'Changed ballot');
+    $this->post($url.'/close', $officer)->assertConflict();
+    expect($ledger->isClosed())->toBeFalse();
+    $disk->put($pdfPath, $pdfBytes);
+    $spoilPath = "ems/restricted-ceremony-journal/{$spoil['id']}.enc";
+    $encryptedSpoil = $disk->get($spoilPath);
+    $disk->delete($spoilPath);
+    $this->post($url.'/close', $officer)->assertConflict();
+    expect($ledger->isClosed())->toBeFalse();
+    $disk->put($spoilPath, $encryptedSpoil);
+    $this->post($url.'/close', $officer)->assertRedirect($url);
+    $closure = session('ems.voting_state.closure');
+    expect($closure)->toMatchArray(['issued' => 2, 'spoiled' => 1, 'accepted' => 1]);
+    expect($ledger->isClosed())->toBeTrue();
+    expect(fn () => $ledger->allocateSequence())->toThrow(RuntimeException::class);
+    $certificate = $disk->get($directory.'/2/worm/closure/election-close.json');
+    expect(hash('sha256', $certificate))->toBe($closure['certificate_sha256']);
+    expect(json_decode($certificate, true, flags: JSON_THROW_ON_ERROR)['accepted_serials'])->toBe([$receipt['ballot_serial']]);
+    $closeEntry = json_decode(Crypt::decryptString($disk->get("ems/restricted-ceremony-journal/{$state['id']}.enc")), true, flags: JSON_THROW_ON_ERROR);
+    expect($closeEntry)->toMatchArray(['action' => 'polls.close', 'declared_full_name' => 'Demo Officer',
+        'spoil_attestation_id' => $spoil['id'], 'identity_status' => 'self_declared_unverified'])->not->toHaveKey('pin');
+    $this->post($url.'/close', $officer)->assertRedirect($url);
+    expect(session('ems.voting_state.closure'))->toBe($closure);
+    $this->post($url.'/close', ['full_name' => 'Other Demo Officer'] + $officer)->assertConflict();
+    $this->post($url.'/issue')->assertConflict();
+    $this->post($url.'/accept')->assertConflict();
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('status', 'closed')->where('closure', $closure)->missing('tally')->missing('selections'));
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

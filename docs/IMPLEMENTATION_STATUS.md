@@ -1,5 +1,17 @@
 # EMS Implementation Status
 
+## Sinipian Close Polls Exercise
+
+The isolated voting exercise now accepts a fresh, self-declared BEI close
+attestation after ballot acceptance. It checks the issued, spoiled and
+accepted counts, the spoil attestation when a replacement was issued, and
+the accepted PDF and manifest hashes. The encrypted journal retains
+officer details but not the PIN. The demo close certificate binds the
+frozen accepted set, opening-linked attestation, mapping, rules and demo
+key. Issuance and acceptance are blocked after closure; candidate totals
+are not shown. Scanning from this interactive close is a separate slice.
+The verified historical replay is unchanged.
+
 ## Sinipian Voting Exercise
 
 The named workspace runs an isolated one-voter exercise after a verified

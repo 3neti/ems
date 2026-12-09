@@ -1,10 +1,11 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
+const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
 const issue = useForm({});
 const redeem = useForm({ control: '' });
 const spoil = useForm({ full_name: '', mobile: '', role: '', pin: '' });
+const attest = () => spoil.post(props.status === 'accepted' ? props.actions.close : props.actions.spoil, { onSuccess: () => spoil.reset(), onFinish: () => spoil.reset('pin') });
 const accept = useForm({ pdf: null });
 const field = 'rounded border border-stone-500 bg-stone-900 p-2';
 const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 px-4 py-2 disabled:opacity-50';
@@ -39,9 +40,10 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                     <p v-if="accept.errors.pdf" role="alert" class="text-red-300">{{ accept.errors.pdf }}</p>
                     <button :class="button" :disabled="accept.processing">Accept marked ballot</button>
                 </form>
-                <details v-if="serial?.endsWith('-001')" class="border-t border-stone-600 pt-3">
-                    <summary>Spoil and reissue</summary>
-                    <form class="mt-3 grid max-w-sm gap-3" @submit.prevent="spoil.post(props.actions.spoil, { onFinish: () => spoil.reset('pin') })">
+            </div>
+                <details v-if="status === 'accepted' || (status === 'redeemed' && serial?.endsWith('-001'))" class="my-4 border-t border-stone-600 pt-3">
+                    <summary>{{ status === 'accepted' ? 'Close Polls' : 'Spoil and reissue' }}</summary>
+                    <form class="mt-3 grid max-w-sm gap-3" @submit.prevent="attest">
                         <p>Officer details are self-declared and not verified.</p>
                         <label class="grid gap-1">Declared full name <input v-model.trim="spoil.full_name" :class="field" required maxlength="150" autocomplete="off" /></label>
                         <label class="grid gap-1">Mobile number <input v-model.trim="spoil.mobile" :class="field" type="tel" required maxlength="13" autocomplete="off" /></label>
@@ -53,13 +55,22 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                         </label>
                         <label class="grid gap-1">PIN <input v-model="spoil.pin" :class="field" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" /></label>
                         <p v-for="(error, key) in spoil.errors" :key="key" role="alert" class="text-red-300">{{ error }}</p>
-                        <button :class="button" :disabled="spoil.processing">Record spoil attestation</button>
+                        <button :class="button" :disabled="spoil.processing">{{ status === 'accepted' ? 'Attest and close polls' : 'Record spoil attestation' }}</button>
                     </form>
                 </details>
-            </div>
             <div v-if="receipt" role="status" class="break-words border-l-2 border-teal-400 pl-3">
                 Ballot accepted. Receipt: <code>{{ receipt.acceptance_id }}</code>
             </div>
+            <section v-if="closure" class="mt-5 border-t border-stone-600 pt-4">
+                <h2 class="text-lg font-semibold">Polls closed</h2>
+                <p>Ledger frozen for scanning.</p>
+                <dl class="my-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2">
+                    <dt>Issued</dt><dd>{{ closure.issued }}</dd>
+                    <dt>Spoiled</dt><dd>{{ closure.spoiled }}</dd>
+                    <dt>Accepted</dt><dd>{{ closure.accepted }}</dd>
+                    <dt>Close certificate SHA-256</dt><dd class="break-all"><code>{{ closure.certificate_sha256 }}</code></dd>
+                </dl>
+            </section>
         </section>
     </main>
 </template>

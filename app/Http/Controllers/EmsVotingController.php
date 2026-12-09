@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Ems\Authoring\CloseSinipianVoting;
 use App\Ems\Authoring\RecordSinipianFtsSeal;
 use App\Ems\Authoring\SinipianVoting;
 use Illuminate\Http\RedirectResponse;
@@ -29,12 +30,13 @@ final class EmsVotingController extends Controller
             'status' => $state['status'] ?? 'ready',
             'serial' => $state ? $voting->serial($state) : null,
             'receipt' => $state['receipt'] ?? null,
+            'closure' => $state['closure'] ?? null,
             'control' => $state && $state['status'] === 'issued' && is_string($code) ? Crypt::decryptString($code) : null,
             'roles' => RecordSinipianFtsSeal::Roles,
             'workspaceUrl' => route('ems.workspace', absolute: false),
             'openingUrl' => route('ems.workspace.opening', absolute: false),
             'ballotUrl' => route('ems.workspace.voting.ballot', absolute: false),
-            'actions' => collect(['issue', 'redeem', 'spoil', 'accept'])->mapWithKeys(fn (string $action) => [
+            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close'])->mapWithKeys(fn (string $action) => [
                 $action => route('ems.workspace.voting.store', ['action' => $action], false),
             ])->all(),
         ]);
@@ -53,7 +55,7 @@ final class EmsVotingController extends Controller
         return response()->download($path, 'sinipian-demo-ballot.pdf', ['Cache-Control' => 'private, no-store']);
     }
 
-    public function store(Request $request, string $action, SinipianVoting $voting): RedirectResponse
+    public function store(Request $request, string $action, SinipianVoting $voting, CloseSinipianVoting $close): RedirectResponse
     {
         $operator = $this->requireDemo($request);
         $opening = $request->session()->get('ems.voting_opening_id');
@@ -75,8 +77,9 @@ final class EmsVotingController extends Controller
             }
             $request->session()->forget('ems.voting_control');
             $state['status'] = 'redeemed';
-        } elseif ($action === 'spoil') {
-            abort_unless($status === 'redeemed' && $state['attempt'] === 1, 409);
+        } elseif (in_array($action, ['spoil', 'close'], true)) {
+            abort_unless($action === 'close' ? in_array($status, ['accepted', 'closed'], true)
+                : ($status === 'redeemed' && $state['attempt'] === 1), 409);
             $validator = Validator::make($request->only('full_name', 'mobile', 'role', 'pin'), [
                 'full_name' => ['required', 'string', 'max:150'],
                 'mobile' => ['required', 'string', 'regex:/\A(?:09|\+639)[0-9]{9}\z/'],
@@ -94,9 +97,14 @@ final class EmsVotingController extends Controller
             if (! str_starts_with($officer['mobile'], '+63')) {
                 $officer['mobile'] = '+63'.substr($officer['mobile'], 1);
             }
-            $voting->spoil($state, $opening, $operator, $officer);
-            $state['attempt'] = 2;
-            $state['status'] = 'spoiled';
+            if ($action === 'close') {
+                $state['closure'] = $close->execute($state, $opening, $operator, $officer);
+                $state['status'] = 'closed';
+            } else {
+                $voting->spoil($state, $opening, $operator, $officer);
+                $state['attempt'] = 2;
+                $state['status'] = 'spoiled';
+            }
         } else {
             abort_unless($action === 'accept' && $status === 'redeemed', 409);
             $validator = Validator::make($request->only('pdf'), ['pdf' => ['required', 'file', 'mimes:pdf', 'max:8192']]);
