@@ -2,6 +2,9 @@
 
 return [
     'sinipian_rehearsal_root' => storage_path('app/ems/rehearsals/sinipian'),
+    'sinipian_voting_worker' => env('EMS_SINIPIAN_VOTING_WORKER', resource_path('ems/sinipian-voting.php')),
+    'sinipian_voting_inputs' => env('EMS_SINIPIAN_VOTING_INPUTS', storage_path('app/ems/rehearsals/sinipian/voting-inputs.json')),
+    'sinipian_voting_php' => env('EMS_SINIPIAN_VOTING_PHP'),
     'access_mode' => env('EMS_ACCESS_MODE', 'legacy'),
     'electoral_source_root' => env('EMS_ELECTORAL_SOURCE_ROOT', storage_path('app/ems-inputs/electoral-sources')),
     'obt_review_root' => env('EMS_OBT_REVIEW_ROOT', storage_path('app/ems/obt-reviews')),

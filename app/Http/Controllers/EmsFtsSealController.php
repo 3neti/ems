@@ -54,6 +54,7 @@ final class EmsFtsSealController extends Controller
         $operator = (string) $request->user()->getAuthIdentifier();
         if ($isOpening) {
             $report = $opening->execute($data['full_name'], $mobile, $data['role'], $operator);
+            $request->session()->put('ems.voting_opening_id', $report['id']);
 
             return to_route($destination, status: 303)->with('ems.opening_report', $report);
         }

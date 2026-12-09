@@ -1,5 +1,30 @@
 # EMS Implementation Status
 
+## Sinipian Voting Exercise
+
+The named workspace runs an isolated one-voter exercise after a verified
+demo opening. A control number can be redeemed once to download a
+serial-bound PDF. A self-declared BEI can attest spoilage with the same
+PIN confirmation, after which the first serial is ineligible and a
+replacement gets a new number and serial. The saved, marked replacement
+is finalized through ballot-pdf and returns a receipt without a tally.
+The acceptance-only worker does not close polls or generate a return.
+
+Mount the scoped Sinipian verification report at
+`storage/app/ems/rehearsals/sinipian/voting-inputs.json` or use
+`EMS_SINIPIAN_VOTING_INPUTS`. The acceptance-only worker uses the installed
+ballot-pdf package and its renderer dependencies. Override its path with
+`EMS_SINIPIAN_VOTING_WORKER` or CLI PHP with `EMS_SINIPIAN_VOTING_PHP`.
+The mount is trusted demo
+input. The viewer must save the fillable PDF without flattening it.
+This is not production voter authentication or a live polling ledger.
+
+Signed-in Chrome and Acrobat verified redemption, spoil and reissue,
+marking and saving the replacement, and a receipt with no candidate
+totals. The browser blocked direct download in that run; Acrobat opened
+the exact issued PDF from local storage. The mounted HTTP test covers
+the committed acceptance-only worker and the PDF download response.
+
 ## Sinipian Election-Day Opening Exercise
 
 The opening exercise verifies the pinned FTS seal and opening evidence, and

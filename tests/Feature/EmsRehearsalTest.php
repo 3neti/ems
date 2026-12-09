@@ -2,10 +2,13 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use LBHurtado\BallotPdf\Infrastructure\Verification\ZbarPdfQrScanner;
 
 uses(RefreshDatabase::class);
 
@@ -172,4 +175,74 @@ it('records an encrypted opening attestation and exposes only printable zero evi
         ->where('zeroReport.id', $entry['id'])->where('zeroReport.accepted', 0)->where('zeroReport.votes', 0)
         ->missing('zeroReport.mobile_number')->missing('zeroReport.declared_full_name'))
         ->assertSessionHas('ems.sinipian_replay', 3);
+});
+
+it('requires an opening attestation before issuing a voter control number', function (): void {
+    Storage::fake('local');
+    $this->actingAs(sinipianReplayOperator());
+    $this->post('/ems/workspace/precinct-voting/issue')->assertConflict();
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('attests a spoil and accepts one replacement PDF without exposing a tally', function (): void {
+    $worker = config('ems.sinipian_voting_worker');
+    $inputs = config('ems.sinipian_voting_inputs');
+    if (! is_file($worker) || ! is_file($inputs) || ! is_dir(config('ems.sinipian_rehearsal_root').'/fts/election-day/ledger')) {
+        $this->markTestSkipped('The local Sinipian voting worker and approved input evidence are required.');
+    }
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $this->actingAs(sinipianReplayOperator())->withSession(['ems.sinipian_replay' => 3]);
+    $officer = ['full_name' => 'Demo Officer', 'mobile' => '09123450042', 'role' => 'member', 'pin' => '0042'];
+    $this->post('/ems/workspace/precinct-opening', $officer)->assertRedirect();
+    $url = '/ems/workspace/precinct-voting';
+    $this->post($url.'/issue')->assertRedirect($url);
+    $first = Crypt::decryptString(session('ems.voting_control'));
+    $this->get($url.'/ballot')->assertNotFound();
+    $this->post($url.'/redeem', ['control' => $first])->assertRedirect($url);
+    $this->post($url.'/redeem', ['control' => $first])->assertConflict();
+    $this->get($url.'/ballot')->assertDownload('sinipian-demo-ballot.pdf');
+    $this->post($url.'/spoil', ['pin' => '9999'] + $officer)->assertSessionHasErrors('pin');
+    $this->post($url.'/spoil', $officer)->assertRedirect($url);
+    $this->get($url.'/ballot')->assertNotFound();
+    $this->post($url.'/issue')->assertRedirect($url);
+    $replacement = Crypt::decryptString(session('ems.voting_control'));
+    expect($replacement)->not->toBe($first);
+    $this->post($url.'/redeem', ['control' => $first])->assertSessionHasErrors('control');
+    $this->post($url.'/redeem', ['control' => $replacement])->assertRedirect($url);
+    $state = session('ems.voting_state');
+    $directory = 'ems/sinipian-voting/'.$state['id'];
+    $approved = json_decode(file_get_contents($inputs), true, flags: JSON_THROW_ON_ERROR);
+    $mapping = dirname($approved['obt_pdf']).'/mapping.json';
+    $candidate = json_decode(file_get_contents($mapping), true, flags: JSON_THROW_ON_ERROR)['fields'][0]['candidate_code'];
+    $stale = $disk->path($directory.'/stale.pdf');
+    $render = Process::run([config('ems.obt_node'), resource_path('ems/sinipian-voting.mjs'), 'mark',
+        $disk->path($directory.'/1/blank-ballot.pdf'), $mapping, $stale, $candidate]);
+    expect($render->successful())->toBeTrue($render->errorOutput());
+    $this->post($url.'/accept', ['pdf' => new UploadedFile($stale, 'stale.pdf', 'application/pdf', null, true)])
+        ->assertRedirect($url)->assertSessionHasErrors('pdf');
+    $marked = $disk->path($directory.'/marked.pdf');
+    $render = Process::run([config('ems.obt_node'), resource_path('ems/sinipian-voting.mjs'), 'mark',
+        $disk->path($directory.'/2/blank-ballot.pdf'), $mapping, $marked, $candidate]);
+    expect($render->successful())->toBeTrue($render->errorOutput());
+    $this->post($url.'/accept', ['pdf' => new UploadedFile($marked, 'marked.pdf', 'application/pdf', null, true)])->assertRedirect($url);
+    $receipt = session('ems.voting_state.receipt');
+    expect($receipt['ballot_serial'])->toEndWith('-002');
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('status', 'accepted')->where('receipt', $receipt)->where('control', null)->missing('tally')->missing('selections'));
+    expect($disk->allFiles($directory.'/1/ledger'))->toBe([])
+        ->and($disk->allFiles($directory.'/2/ledger'))->toHaveCount(2)
+        ->and(hash_file('sha256', $disk->path($directory.'/2/worm/pdf/'.$receipt['ballot_serial'].'.pdf')))->toBe($receipt['pdf_sha256']);
+    $manifest = json_decode($disk->get($directory.'/2/worm/manifest/'.$receipt['ballot_serial'].'.json'), true, flags: JSON_THROW_ON_ERROR);
+    $scans = (new ZbarPdfQrScanner)->scans($disk->path($directory.'/2/worm/pdf/'.$receipt['ballot_serial'].'.pdf'));
+    expect($scans)->toHaveCount(1)->toBe($manifest['truth_qr_scans']);
+    $entries = array_map(fn (string $file) => json_decode(Crypt::decryptString($disk->get($file)), true, flags: JSON_THROW_ON_ERROR),
+        $disk->allFiles('ems/restricted-ceremony-journal'));
+    $spoil = collect($entries)->firstWhere('action', 'ballot.spoil_reissue');
+    expect($spoil)->toMatchArray([
+        'replacement_serial' => $receipt['ballot_serial'], 'declared_full_name' => 'Demo Officer',
+        'identity_status' => 'self_declared_unverified',
+    ])->not->toHaveKey('pin');
+    expect($spoil['spoiled_serial'])->toEndWith('-001');
+    $this->assertSame(3, session('ems.sinipian_replay'));
 });

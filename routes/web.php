@@ -5,6 +5,7 @@ use App\Http\Controllers\EmsFtsSealController;
 use App\Http\Controllers\EmsObtController;
 use App\Http\Controllers\EmsOperatorController;
 use App\Http\Controllers\EmsRehearsalController;
+use App\Http\Controllers\EmsVotingController;
 use App\Http\Controllers\EmsWorkspaceController;
 use App\Http\Middleware\EmsOperatorGate;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,10 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
         Route::post('/workspace/fts-seal', [EmsFtsSealController::class, 'store'])->name('workspace.fts-seal.store');
         Route::get('/workspace/precinct-opening', [EmsFtsSealController::class, 'show'])->name('workspace.opening');
         Route::post('/workspace/precinct-opening', [EmsFtsSealController::class, 'store'])->name('workspace.opening.store');
+        Route::get('/workspace/precinct-voting', [EmsVotingController::class, 'show'])->name('workspace.voting');
+        Route::get('/workspace/precinct-voting/ballot', [EmsVotingController::class, 'ballot'])->name('workspace.voting.ballot');
+        Route::post('/workspace/precinct-voting/{action}', [EmsVotingController::class, 'store'])
+            ->whereIn('action', ['issue', 'redeem', 'spoil', 'accept'])->block(90, 5)->name('workspace.voting.store');
         Route::get('/workspace/rehearsal', [EmsRehearsalController::class, 'show'])->name('workspace.rehearsal');
         Route::post('/workspace/rehearsal', [EmsRehearsalController::class, 'advance'])->name('workspace.rehearsal.advance');
         Route::get('/workspace/rehearsal/return', [EmsRehearsalController::class, 'electionReturn'])->name('workspace.rehearsal.return');

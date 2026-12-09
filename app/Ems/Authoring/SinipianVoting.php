@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Ems\Authoring;
+
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+final class SinipianVoting
+{
+    public function __construct(private readonly RecordSinipianOpening $opening) {}
+
+    public function verifyOpening(?string $id, string $operator): void
+    {
+        abort_unless(is_string($id) && Str::isUuid($id), 409, 'Record a verified demo opening first.');
+        $journal = Storage::disk('local')->get("ems/restricted-ceremony-journal/{$id}.enc");
+        abort_unless(is_string($journal), 409, 'Opening attestation unavailable.');
+        $record = json_decode(Crypt::decryptString($journal), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($record['id'] === $id && $record['action'] === 'polls.open'
+            && $record['mode'] === 'demonstration' && $record['election_id'] === '2025NLE'
+            && $record['cluster_id'] === '10270021' && $record['ems_operator_id'] === $operator
+            && $record['zero_report'] === $this->opening->evidence()
+            && $record['fts_seal_sha256'] === hash_file('sha256', config('ems.sinipian_rehearsal_root').'/fts/simulated-seal.json'),
+            409, 'Opening evidence does not match the verified precinct.');
+    }
+
+    public function issue(array $state): string
+    {
+        $success = Storage::disk('local')->makeDirectory('ems/sinipian-voting/'.$state['id']);
+        abort_unless($success, 503, 'Could not create the private exercise directory.');
+        $output = $this->worker('issue', $state);
+        abort_unless(preg_match('/Private demo control number: ([0-9]{6})/', $output, $match) === 1, 503, 'Control number was not issued.');
+
+        return $match[1];
+    }
+
+    public function redeem(array $state, string $number): bool
+    {
+        $hash = file_get_contents($this->directory($state).'/.control');
+        if (! is_string($hash) || ! password_verify($number, $hash)) {
+            return false;
+        }
+        $this->worker('open', $state, [$this->serial($state)], $number.PHP_EOL);
+
+        return true;
+    }
+
+    public function ballot(array $state): string
+    {
+        return $this->directory($state).'/blank-ballot.pdf';
+    }
+
+    public function spoil(array $state, string $openingId, string $operator, array $officer): void
+    {
+        $id = (string) Str::uuid();
+        $entry = [
+            'schema' => 'sinipian-spoil-attestation.v1',
+            'id' => $id,
+            'action' => 'ballot.spoil_reissue',
+            'mode' => 'demonstration',
+            'opening_id' => $openingId,
+            'election_id' => '2025NLE',
+            'cluster_id' => '10270021',
+            'spoiled_serial' => $this->serial($state),
+            'replacement_serial' => $this->serial(array_replace($state, ['attempt' => 2])),
+            'recorded_at' => now()->toIso8601String(),
+            'ems_operator_id' => $operator,
+            'declared_full_name' => $officer['full_name'],
+            'declared_role' => $officer['role'],
+            'mobile_number' => $officer['mobile'],
+            'identity_status' => 'self_declared_unverified',
+        ];
+        abort_unless(Storage::disk('local')->put("ems/restricted-ceremony-journal/{$id}.enc",
+            Crypt::encryptString(json_encode($entry, JSON_THROW_ON_ERROR)), 'private'), 503, 'Spoil attestation could not be recorded.');
+    }
+
+    public function accept(array $state, UploadedFile $pdf): array
+    {
+        $receipt = $this->directory($state).'/acceptance-receipt.json';
+        if (! is_file($receipt)) {
+            $this->worker('accept', $state, [$pdf->getRealPath(), $this->serial($state)]);
+        }
+        $data = json_decode(file_get_contents($receipt), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($data['ballot_serial'] === $this->serial($state), 503);
+
+        return $data;
+    }
+
+    public function serial(array $state): string
+    {
+        return 'SINIPIAN-VOTING-'.strtoupper(str_replace('-', '', $state['id'])).'-00'.$state['attempt'];
+    }
+
+    private function directory(array $state): string
+    {
+        return Storage::disk('local')->path('ems/sinipian-voting/'.$state['id'].'/'.$state['attempt']);
+    }
+
+    private function worker(string $mode, array $state, array $arguments = [], string $input = ''): string
+    {
+        $script = config('ems.sinipian_voting_worker');
+        $source = config('ems.sinipian_voting_inputs');
+        abort_unless(is_readable($script) && is_readable($source), 503, 'The demo ballot worker or vetted inputs are not mounted.');
+        $siblingCli = preg_replace('/-fpm$/', '', PHP_BINARY);
+        $php = config('ems.sinipian_voting_php') ?: (is_executable($siblingCli) ? $siblingCli : 'php');
+        $result = Process::timeout(60)->env(['BALLOT_PDF_NODE' => config('ems.obt_node')])->input($input)->run([
+            $php, $script, $mode, $source, $this->directory($state), ...$arguments,
+        ]);
+        abort_unless($result->successful(), $mode === 'accept' ? 422 : 503, $mode === 'accept'
+            ? 'The ballot was not accepted. Check that it is a marked copy of the issued PDF.'
+            : 'The local ballot worker did not complete.');
+
+        return $result->output();
+    }
+}
