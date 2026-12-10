@@ -2,7 +2,7 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
-const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, electionReturn: Object, returnUrl: String, reconciliationUrl: String, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
+const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, electionReturn: Object, returnUrl: String, reconciliationUrl: String, evidenceBundleUrl: String, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
 const issue = useForm({});
 const redeem = useForm({ control: '' });
 const spoil = useForm({ full_name: '', mobile: '', role: '', pin: '' });
@@ -14,6 +14,11 @@ const handoff = useForm({});
 const reconciliation = ref(null);
 const reconciling = ref(false);
 const reconciliationError = ref('');
+const retentionLabels = {
+    keep_all: ['Keep all artifacts', 'Keep the complete demo run and allow a full rescan.'],
+    temporary_only: ['Remove temporary files', 'Remove marked intermediates and rendering scratch. Keep finalized ballot PDFs for a full rescan.'],
+    summary_only: ['Keep summary evidence only', 'Keep the exported evidence bundle. Without finalized ballot PDFs, a full rescan and retally are no longer possible.'],
+};
 const reconcile = async () => {
     reconciliation.value = null;
     reconciliationError.value = '';
@@ -153,6 +158,21 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                             </ul>
                             <p>Not tested: physical paper read-back or live CCS transmission.</p>
                             <a :href="reconciliationUrl" target="_blank" rel="noopener" class="text-teal-200 underline">Open reconciliation JSON</a>
+                            <a :href="evidenceBundleUrl" class="text-teal-200 underline">Download rehearsal evidence ZIP</a>
+                            <details v-if="reconciliation.retention_offer" class="border-t border-stone-600 pt-3">
+                                <summary class="font-semibold">Demo artifact retention options</summary>
+                                <p class="mt-2">Preview only. All artifacts are kept; cleanup is not available.</p>
+                                <p class="mt-2">Full-turnout reference: {{ reconciliation.retention_offer.full_turnout_benchmark.ballots }} ballots used about
+                                    {{ reconciliation.retention_offer.full_turnout_benchmark.observed_mib.toLocaleString() }} MiB, of which
+                                    {{ reconciliation.retention_offer.full_turnout_benchmark.temporary_mib.toLocaleString() }} MiB was temporary.
+                                    Allow {{ reconciliation.retention_offer.full_turnout_benchmark.recommended_free_gib }} GiB free for a future run.</p>
+                                <dl class="mt-3 grid gap-1">
+                                    <template v-for="option in reconciliation.retention_offer.options" :key="option.id">
+                                        <dt class="font-medium">{{ retentionLabels[option.id][0] }}{{ option.id === reconciliation.retention_offer.default ? ' (default)' : '' }}</dt>
+                                        <dd class="mb-2">{{ retentionLabels[option.id][1] }}{{ option.requires_verified_export ? ' Verify the export before any future cleanup.' : '' }}</dd>
+                                    </template>
+                                </dl>
+                            </details>
                         </template>
                     </section>
                     <details v-if="!electionReturn.attestation_receipt">

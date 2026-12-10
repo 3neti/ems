@@ -1,5 +1,28 @@
 # EMS Implementation Status
 
+## Sinipian Demo Retention Preview
+
+After successful reconciliation, the named workspace shows a read-only offer
+for future disposable demo runs: keep all (default), remove temporary files
+after a verified export, or retain only summary evidence after a verified
+export. Summary-only retention precludes a full ballot rescan and retally.
+The 565-ballot storage figures are measured reference values, not estimates
+for the current one-ballot run. There is no cleanup endpoint or deletion
+behavior. No full-turnout run was launched and the verified replay is unchanged.
+
+## Sinipian Portable Evidence Bundle
+
+After post-handoff reconciliation, the operator can download the demonstration
+ZIP. Export rechecks the evidence and includes the close certificate, sanitized
+scan summary, Return JSON and attested PDF, CCS receipt, reconciliation report,
+and a SHA-256 manifest. The officer journal and individual scan records are not
+exported. The manifest checks integrity, not ZIP issuer identity.
+
+The actual demonstration bundle was extracted outside EMS: all seven hashes
+matched, and both QR parts were readable from the extracted PDF. The build
+and all 11 rehearsal tests passed (449 assertions), including rejection of
+changed PDF bytes. The verified replay was left untouched.
+
 ## Sinipian Post-Handoff Reconciliation
 
 The operator can check the completed handoff and open a read-only JSON report.

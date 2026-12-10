@@ -285,6 +285,56 @@ final class SinipianVoting
         return $data;
     }
 
+    public function evidenceBundle(array $state, string $operator): string
+    {
+        $report = $this->reconciliation($state, $operator);
+        $references = $report['references'];
+        $root = $this->directory($state);
+        $receipt = $this->evidence($root.'/ccs-'.$references['ccs_receipt'].'/receipt.json');
+        $pdf = file_get_contents($this->returnPdf($state));
+        abort_unless(is_string($pdf) && hash('sha256', $pdf) === $references['pdf_sha256'], 409, 'Return PDF changed.');
+        $close = $this->evidence($root.'/worm/closure/election-close.json', $references['close_certificate_sha256']);
+        $returnData = $this->evidence($root.'/return-'.$references['attestation_receipt'].'/election-return.json', $references['return_sha256']);
+        $files = [
+            'election-close.json' => CanonicalJson::encode($close),
+            'scan-summary.json' => CanonicalJson::encode([
+                'source_scan_sha256' => $references['scan_sha256'], 'close_certificate_sha256' => $references['close_certificate_sha256'],
+                'ballots' => $report['ballots'], 'excluded_scans' => $report['excluded_scans'], 'tally' => $report['tally'],
+            ]),
+            'election-return.json' => CanonicalJson::encode($returnData),
+            'election-return.pdf' => $pdf,
+            'ccs-receipt.json' => CanonicalJson::encode($receipt),
+            'reconciliation.json' => CanonicalJson::encode($report),
+            'README.txt' => "Sinipian rehearsal | cluster 10270021 | demonstration only\n\n"
+                ."Extract this ZIP into a separate directory and run:\n  shasum -a 256 -c SHA256SUMS\n\n"
+                ."Hashes check file integrity, not ZIP issuer identity. The scan summary omits individual scan records.\n"
+                ."The Return PDF contains the tally and both Truth QR parts. The CCS receipt records its local read-back.\n"
+                ."Physical paper read-back and live CCS transmission were not tested.\n",
+        ];
+        ksort($files, SORT_STRING);
+        $manifest = '';
+        foreach ($files as $name => $bytes) {
+            $manifest .= hash('sha256', $bytes).'  '.$name."\n";
+        }
+        $files['SHA256SUMS'] = $manifest;
+        abort_unless(class_exists(\ZipArchive::class), 503, 'ZIP export requires PHP ZIP support.');
+        $path = tempnam(sys_get_temp_dir(), 'sinipian-zip-');
+        abort_unless(is_string($path), 503, 'Could not create the evidence bundle.');
+        try {
+            $zip = new \ZipArchive;
+            abort_unless($zip->open($path, \ZipArchive::OVERWRITE) === true, 503, 'Could not open the evidence bundle.');
+            foreach ($files as $name => $bytes) {
+                abort_unless($zip->addFromString($name, $bytes), 503, 'Could not add bundle evidence.');
+            }
+            abort_unless($zip->close(), 503, 'Could not finish the evidence bundle.');
+        } catch (\Throwable $error) {
+            unlink($path);
+            throw $error;
+        }
+
+        return $path;
+    }
+
     public function serial(array $state): string
     {
         return 'SINIPIAN-VOTING-'.strtoupper(str_replace('-', '', $state['id'])).'-00'.$state['attempt'];

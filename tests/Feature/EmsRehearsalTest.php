@@ -1,5 +1,6 @@
 <?php
 
+use App\Ems\Authoring\SinipianRetentionOffer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -10,8 +11,26 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use LBHurtado\BallotPdf\Infrastructure\Storage\FilesystemAcceptanceLedger;
 use LBHurtado\BallotPdf\Infrastructure\Verification\ZbarPdfQrScanner;
+use LBHurtado\TruthQr\Election\ElectionReturnPayloadEnvelope;
 
 uses(RefreshDatabase::class);
+
+it('offers retention only as a preview for reconciled Sinipian demos', function (): void {
+    $policy = new SinipianRetentionOffer;
+    $report = ['mode' => 'demonstration', 'status' => 'reconciled', 'cluster_id' => '10270021',
+        'references' => ['ccs_receipt' => 'demo-receipt']];
+
+    expect($policy->forReconciliation(['mode' => 'production'] + $report))->toBeNull()
+        ->and($policy->forReconciliation(['status' => 'failed'] + $report))->toBeNull()
+        ->and($policy->forReconciliation(['cluster_id' => 'another-cluster'] + $report))->toBeNull()
+        ->and($policy->forReconciliation(['references' => []] + $report))->toBeNull();
+
+    $offer = $policy->forReconciliation($report);
+    expect($offer)->toMatchArray(['mode' => 'preview_only', 'default' => 'keep_all'])
+        ->and($offer['full_turnout_benchmark'])->toMatchArray(['ballots' => 565, 'recommended_free_gib' => 3])
+        ->and(array_column($offer['options'], 'can_rescan_all_ballots', 'id'))
+        ->toBe(['keep_all' => true, 'temporary_only' => true, 'summary_only' => false]);
+});
 
 function sinipianReplayOperator(): User
 {
@@ -312,6 +331,7 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $journal = 'ems/restricted-ceremony-journal/return-'.$return['reference'].'.enc';
     $this->post($url.'/handoff')->assertConflict();
     $this->getJson($url.'/reconciliation')->assertConflict();
+    $this->get($url.'/evidence-bundle')->assertConflict();
     $this->post($url.'/attest-return', ['pin' => '0000'] + $attestation)->assertSessionHasErrors('pin');
     $this->post($url.'/attest-return', ['return_reference' => str_repeat('a', 32)] + $attestation)->assertConflict();
     expect($disk->exists($journal))->toBeFalse();
@@ -351,10 +371,38 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
         ->assertJsonPath('ballots', ['issued' => 2, 'spoiled' => 1, 'accepted' => 1, 'verified' => 1])
         ->assertJsonPath('excluded_scans.unreadable', 1)->assertJsonPath('excluded_scans.duplicate_exact', 1)
         ->assertJsonPath('tally', [$candidate => 1])->assertJsonPath('references.ccs_receipt', $ccs['receipt'])
+        ->assertJsonPath('retention_offer.mode', 'preview_only')->assertJsonPath('retention_offer.default', 'keep_all')
         ->assertJsonMissingPath('references.mobile_number')->assertJsonMissingPath('references.declared_full_name');
+    $this->post($url.'/cleanup')->assertNotFound();
+    expect($disk->get($pdfPath))->toBe($pdfBytes);
+    expect($disk->get($intake.'/received-return.pdf'))->toBe($returnPdf);
+    $download = $this->get($url.'/evidence-bundle')->assertOk()
+        ->assertDownload('sinipian-10270021-'.$ccs['receipt'].'.zip');
+    $zipPath = $download->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive;
+    expect($zip->open($zipPath))->toBeTrue();
+    expect(array_map(fn (int $index) => $zip->getNameIndex($index), range(0, $zip->numFiles - 1)))
+        ->toBe(['README.txt', 'ccs-receipt.json', 'election-close.json', 'election-return.json',
+            'election-return.pdf', 'reconciliation.json', 'scan-summary.json', 'SHA256SUMS']);
+    $extracted = $disk->path('portable-return');
+    expect($zip->extractTo($extracted))->toBeTrue();
+    $zip->close();
+    unlink($zipPath);
+    $hashCheck = Process::path($extracted)->run(['shasum', '-a', '256', '-c', 'SHA256SUMS']);
+    expect($hashCheck->successful())->toBeTrue();
+    expect(hash_file('sha256', $extracted.'/election-return.pdf'))->toBe($return['pdf_sha256']);
+    $portableScans = (new ZbarPdfQrScanner)->scans($extracted.'/election-return.pdf');
+    expect($portableScans)->toHaveCount(2);
+    expect((new ElectionReturnPayloadEnvelope)->reassemble($portableScans))
+        ->toStartWith('waes-er-compact-1:WAESER1|2025NLE|10270021|');
+    $summary = json_decode(file_get_contents($extracted.'/scan-summary.json'), true, flags: JSON_THROW_ON_ERROR);
+    expect($summary)->not->toHaveKeys(['events', 'eligible_ballots', 'declared_full_name', 'mobile_number']);
+    file_put_contents($extracted.'/election-return.pdf', 'changed');
+    expect(Process::path($extracted)->run(['shasum', '-a', '256', '-c', 'SHA256SUMS'])->successful())->toBeFalse();
     $received['read_back']['accepted_ballots'] = 2;
     $disk->put($intake.'/receipt.json', json_encode($received, JSON_THROW_ON_ERROR));
     $this->getJson($url.'/reconciliation')->assertConflict();
+    $this->get($url.'/evidence-bundle')->assertConflict();
     expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

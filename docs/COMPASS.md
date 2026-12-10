@@ -70,8 +70,17 @@ electoral inputs remain a separate acceptance gate.
 
 The Sinipian rehearsal passed the viewer-marked ballot, 10-voter FTS, and
 565-voter digital scan and signed return checks. Signed-in Chrome acceptance
-of the EMS read-only replay passed. Next: resume the separate reviewed
-electoral-input and live named authoring acceptance gates.
+of the EMS read-only replay passed. Separately, the interactive one-ballot
+exercise passed through BEI attestation, simulated CCS read-back, and
+post-handoff reconciliation. The portable evidence ZIP was verified outside
+EMS. The retention offer is preview-only; no cleanup, new full-turnout run,
+physical paper read-back, or live CCS transmission was performed.
+
+Next: resume the main EMS track with one bounded jurisdiction using
+independently reviewed electoral inputs. Verify the named workspace path
+from OBT preview and approval to precinct packages bound to the approved
+PDF and mapping. Signed export and independent offline ACM verification
+follow that acceptance gate.
 
 2026-11-17: extracted structured BDT `santa-teresita-a4` v1.0.0 into ballot-pdf.
 Existing EMS generation actions now apply the versioned design and bind its hash
