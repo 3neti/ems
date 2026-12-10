@@ -28,7 +28,7 @@ Route::prefix('ems')->name('ems.')->group(function (): void {
         Route::get('/workspace/precinct-voting/ballot', [EmsVotingController::class, 'ballot'])->name('workspace.voting.ballot');
         Route::get('/workspace/precinct-voting/return', [EmsVotingController::class, 'electionReturn'])->name('workspace.voting.return');
         Route::post('/workspace/precinct-voting/{action}', [EmsVotingController::class, 'store'])
-            ->whereIn('action', ['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return', 'attest-return'])->block(90, 5)->name('workspace.voting.store');
+            ->whereIn('action', ['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return', 'attest-return', 'handoff'])->block(90, 5)->name('workspace.voting.store');
         Route::get('/workspace/rehearsal', [EmsRehearsalController::class, 'show'])->name('workspace.rehearsal');
         Route::post('/workspace/rehearsal', [EmsRehearsalController::class, 'advance'])->name('workspace.rehearsal.advance');
         Route::get('/workspace/rehearsal/return', [EmsRehearsalController::class, 'electionReturn'])->name('workspace.rehearsal.return');

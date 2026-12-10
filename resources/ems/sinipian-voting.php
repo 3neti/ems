@@ -63,7 +63,7 @@ function proofRenderer(string ...$arguments): void
 }
 
 [$mode, $reportPath, $root] = array_pad(array_slice($argv, 1), 3, '');
-requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept', 'scan', 'return'], true) && $root !== '', 'Expected a voting proof action with EMS report and run directory.');
+requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept', 'scan', 'return', 'receive-return'], true) && $root !== '', 'Expected a voting proof action with EMS report and run directory.');
 $report = readProofJson($reportPath);
 $bundle = dirname($report['obt_pdf']);
 $manifest = readProofJson($bundle.'/manifest.json');
@@ -174,7 +174,7 @@ $candidateCodes = new class($codeToContest) implements CandidateCodes
         return $out;
     }
 };
-$pair = in_array($mode, ['scan', 'return'], true) ? null : sodium_crypto_sign_keypair();
+$pair = in_array($mode, ['scan', 'return', 'receive-return'], true) ? null : sodium_crypto_sign_keypair();
 $public = $pair === null ? base64_decode(trim(file_get_contents($root.'/demo-public-key.txt')), true) : sodium_crypto_sign_publickey($pair);
 requireProof(is_string($public) && strlen($public) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES, 'Invalid demo ballot key.');
 $keys = new class($pair, $public) implements SigningKeyProvider, TrustedPublicKeyResolver
@@ -208,7 +208,7 @@ $codec = new class($signed) implements BallotPayloadCodec
         return $this->signed->decode((new SignedBallotPayloadEnvelope)->unwrap($scans[0]));
     }
 };
-if ($mode === 'return') {
+if (in_array($mode, ['return', 'receive-return'], true)) {
     require __DIR__.'/sinipian-return.php';
     exit;
 }

@@ -1,5 +1,20 @@
 # EMS Implementation Status
 
+## Sinipian Simulated CCS Handoff
+
+The local exercise hands off only the attested Return. The receiving worker
+copies the hash-checked PDF to a separate intake directory, scans the received
+bytes, reassembles the Truth QR, and verifies the signature against the demo
+sender public key from the local proof. It verifies election, cluster, mapping,
+Return hash and tally before recording a CCS receipt. The officer journal
+is not copied. This is not a network transfer or a commissioned CCS trust
+roster; physical print and paper read-back are not prerequisites here.
+
+Chrome verified both QR parts for cluster 10270021 and one accepted ballot,
+with one vote for RND-2025-NATIONAL-SENATOR-001 in the receiver evidence.
+The frontend build and all 11 rehearsal tests passed (421 assertions).
+The verified replay was left untouched.
+
 ## Sinipian Election Return Attestation
 
 The named operator can record a demo BEI attestation only for the current

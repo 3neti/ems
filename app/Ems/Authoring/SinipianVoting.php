@@ -185,6 +185,32 @@ final class SinipianVoting
         return $reference;
     }
 
+    public function handoffReturn(array $state, string $operator): array
+    {
+        $return = $state['election_return'] ?? [];
+        $reference = $return['attestation_receipt'] ?? null;
+        abort_unless(is_string($reference) && $reference === $return['reference']
+            && preg_match('/\A[a-f0-9]{32}\z/', $reference) === 1, 409, 'Attest to the verified Election Return first.');
+        $this->returnPdf($state);
+        $journal = Storage::disk('local')->get("ems/restricted-ceremony-journal/return-{$reference}.enc");
+        abort_unless(is_string($journal), 409, 'Return attestation is unavailable.');
+        $record = json_decode(Crypt::decryptString($journal), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($record['action'] === 'election_return.attest' && $record['id'] === $reference
+            && $record['voting_run_id'] === $state['id'] && $record['ems_operator_id'] === $operator
+            && $record['pdf_sha256'] === $return['pdf_sha256'] && $record['return_sha256'] === $return['return_sha256']
+            && $record['scan_sha256'] === $state['scan']['sha256']
+            && $record['close_certificate_sha256'] === $state['closure']['certificate_sha256'], 409, 'Return attestation does not match the exercise.');
+        $id = bin2hex(random_bytes(16));
+        $this->worker('receive-return', $state, [$record['close_certificate_sha256'], $state['scan']['reference'],
+            $record['scan_sha256'], $reference, $record['pdf_sha256'], $id]);
+        $proof = json_decode(file_get_contents($this->directory($state)."/ccs-{$id}/receipt.json"), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($proof['receipt'] === $id && $proof['attestation_receipt'] === $reference
+            && $proof['pdf_sha256'] === $record['pdf_sha256'] && $proof['read_back']['truth_signature_valid'] === true, 503);
+
+        return ['receipt' => $id, 'cluster' => $proof['read_back']['precinct_id'],
+            'accepted' => $proof['read_back']['accepted_ballots'], 'qr_parts' => $proof['qr_parts']];
+    }
+
     public function serial(array $state): string
     {
         return 'SINIPIAN-VOTING-'.strtoupper(str_replace('-', '', $state['id'])).'-00'.$state['attempt'];
@@ -203,7 +229,7 @@ final class SinipianVoting
         $siblingCli = preg_replace('/-fpm$/', '', PHP_BINARY);
         $php = config('ems.sinipian_voting_php') ?: (is_executable($siblingCli) ? $siblingCli : 'php');
         $environment = ['BALLOT_PDF_NODE' => config('ems.obt_node')];
-        if (in_array($mode, ['scan', 'return'], true)) {
+        if (in_array($mode, ['scan', 'return', 'receive-return'], true)) {
             if ($path = config('ems.reference_demo.tool_path')) {
                 $environment['PATH'] = $path;
             }

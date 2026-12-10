@@ -39,7 +39,7 @@ final class EmsVotingController extends Controller
             'workspaceUrl' => route('ems.workspace', absolute: false),
             'openingUrl' => route('ems.workspace.opening', absolute: false),
             'ballotUrl' => route('ems.workspace.voting.ballot', absolute: false),
-            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return', 'attest-return'])->mapWithKeys(fn (string $action) => [
+            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return', 'attest-return', 'handoff'])->mapWithKeys(fn (string $action) => [
                 $action => route('ems.workspace.voting.store', ['action' => $action], false),
             ])->all(),
         ]);
@@ -133,6 +133,9 @@ final class EmsVotingController extends Controller
             abort_unless($status === 'closed', 409, 'Close Polls before generating the Election Return.');
             abort_if(isset($state['election_return']['attestation_receipt']), 409, 'The Election Return is already attested.');
             $state['election_return'] = $voting->generateReturn($state);
+        } elseif ($action === 'handoff') {
+            abort_unless($status === 'closed' && isset($state['election_return']['attestation_receipt']), 409);
+            $state['election_return']['ccs'] ??= $voting->handoffReturn($state, $operator);
         } else {
             abort_unless($action === 'accept' && $status === 'redeemed', 409);
             $validator = Validator::make($request->only('pdf'), ['pdf' => ['required', 'file', 'mimes:pdf', 'max:8192']]);

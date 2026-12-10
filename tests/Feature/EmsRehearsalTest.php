@@ -310,6 +310,7 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $this->get($url.'/return')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     $attestation = $officer + ['return_reference' => $return['reference']];
     $journal = 'ems/restricted-ceremony-journal/return-'.$return['reference'].'.enc';
+    $this->post($url.'/handoff')->assertConflict();
     $this->post($url.'/attest-return', ['pin' => '0000'] + $attestation)->assertSessionHasErrors('pin');
     $this->post($url.'/attest-return', ['return_reference' => str_repeat('a', 32)] + $attestation)->assertConflict();
     expect($disk->exists($journal))->toBeFalse();
@@ -326,9 +327,24 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     expect($disk->get($journal))->toBe($encrypted);
     $this->post($url.'/scan')->assertConflict();
     $this->post($url.'/return')->assertConflict();
+    $returnPdf = $disk->get($returnDirectory.'/election-return.pdf');
     $disk->put($returnDirectory.'/election-return.pdf', 'changed');
     $this->get($url.'/return')->assertConflict();
     $this->post($url.'/attest-return', $attestation)->assertConflict();
+    $this->post($url.'/handoff')->assertConflict();
+    $disk->put($returnDirectory.'/election-return.pdf', $returnPdf);
+    $this->post($url.'/handoff')->assertRedirect($url);
+    $ccs = session('ems.voting_state.election_return.ccs');
+    expect($ccs)->toMatchArray(['cluster' => '10270021', 'accepted' => 1, 'qr_parts' => 2]);
+    $intake = $directory.'/2/ccs-'.$ccs['receipt'];
+    expect($disk->get($intake.'/received-return.pdf'))->toBe($returnPdf);
+    $received = json_decode($disk->get($intake.'/receipt.json'), true, flags: JSON_THROW_ON_ERROR);
+    expect($received['read_back'])->toMatchArray(['precinct_id' => '10270021', 'accepted_ballots' => 1,
+        'candidate_code_totals' => [$candidate => 1], 'truth_signature_valid' => true]);
+    expect($received['attestation_receipt'])->toBe($return['reference']);
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('electionReturn.ccs', $ccs));
+    $this->post($url.'/handoff')->assertRedirect($url);
+    expect(session('ems.voting_state.election_return.ccs'))->toBe($ccs);
     expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

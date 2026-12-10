@@ -9,6 +9,7 @@ const attest = () => spoil.post(props.status === 'accepted' ? props.actions.clos
 const accept = useForm({ pdf: null });
 const scanBallots = useForm({});
 const generateReturn = useForm({});
+const handoff = useForm({});
 const attestReturn = useForm({ full_name: '', mobile: '', role: '', pin: '' });
 const confirmReturn = () => attestReturn.transform(data => ({ ...data, return_reference: props.electionReturn.reference }))
     .post(props.actions['attest-return'], { onSuccess: () => attestReturn.reset(), onFinish: () => attestReturn.reset('pin') });
@@ -112,7 +113,17 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                     <p v-if="electionReturn.attestation_receipt" role="status" class="break-all text-teal-200">
                         Demo BEI attestation recorded. Receipt: <code>{{ electionReturn.attestation_receipt }}</code>
                     </p>
-                    <details v-else>
+                    <section v-if="electionReturn.attestation_receipt" class="grid gap-2">
+                        <h3 class="font-semibold">Simulated CCS handoff</h3>
+                        <p v-if="electionReturn.ccs" role="status" class="break-words text-teal-200">
+                            CCS verified {{ electionReturn.ccs.qr_parts }} QR parts for cluster {{ electionReturn.ccs.cluster }}.
+                            Accepted ballots: {{ electionReturn.ccs.accepted }}. Receipt: <code>{{ electionReturn.ccs.receipt }}</code>
+                        </p>
+                        <button v-else type="button" :class="button" :disabled="handoff.processing" @click="handoff.post(actions.handoff)">
+                            {{ handoff.processing ? 'Verifying received Return' : 'Hand off to simulated CCS' }}
+                        </button>
+                    </section>
+                    <details v-if="!electionReturn.attestation_receipt">
                         <summary>BEI attestation</summary>
                         <form class="mt-3 grid max-w-sm gap-3" @submit.prevent="confirmReturn">
                             <p>Officer details are self-declared and not verified.</p>
