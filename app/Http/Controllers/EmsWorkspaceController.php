@@ -73,12 +73,13 @@ final class EmsWorkspaceController extends Controller
         $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
         $reference = $this->referenceFace($revision, $source);
         abort_unless($this->canGenerateReferenceDemo($revision, $source, $reference), 404);
-        $bytes = $demo->pdf($id, $run, $reference['sha256']);
+        $case = $reference['case_id'] ?? GenerateReferenceBallotDemo::CASE_ID;
+        $bytes = $demo->pdf($id, $run, $reference['sha256'], $case);
         abort_if($bytes === null, 404);
         if ($request->query('page') !== null) {
             $page = $this->comparisonPageNumber($request);
 
-            return $this->comparisonImage($demo->page($id, $run, $page), $reference, $page);
+            return $this->comparisonImage($demo->page($id, $run, $page, $case), $reference, $page);
         }
 
         return response($bytes)->header('Content-Type', 'application/pdf')
@@ -89,7 +90,7 @@ final class EmsWorkspaceController extends Controller
     private function canGenerateReferenceDemo(?object $revision, ?object $source, ?array $reference): bool
     {
         return $reference !== null && $revision?->state === 'validated'
-            && $revision->election_code === '2025NLE' && $source?->cluster_id === '10270021';
+            && $revision->election_code === '2025NLE' && in_array($source?->cluster_id, ['10270021', '10270003'], true);
     }
 
     public function referenceBallot(string $id, Request $request, AuthoringStore $store): \Illuminate\Http\Response
@@ -107,7 +108,7 @@ final class EmsWorkspaceController extends Controller
         if ($request->query('page') !== null) {
             $page = $this->comparisonPageNumber($request);
 
-            return $this->comparisonImage(dirname($reference['path']).'/sinipian-page-'.$page.'.png', $reference, $page);
+            return $this->comparisonImage(dirname($reference['path']).'/'.($reference['page_prefix'] ?? 'sinipian').'-page-'.$page.'.png', $reference, $page);
         }
 
         return response($bytes)->header('Content-Type', 'application/pdf')
@@ -203,9 +204,10 @@ final class EmsWorkspaceController extends Controller
             $source = DB::table('ems_source_imports')->where('revision_id', $id)->where('revision_version', $revision->version)->first();
             $reference = $this->referenceFace($revision, $source);
             abort_unless($this->canGenerateReferenceDemo($revision, $source, $reference), 404);
-            if ($store->inputSet($revision) === 'sinipian-historical-demo') {
+            if (isset($reference['input_set']) && $store->inputSet($revision) === $reference['input_set']) {
                 return $this->perform(fn () => $service->generate($request->user(), $id, fullFaceDemo: true), true);
             }
+            abort_unless($source->cluster_id === '10270021', 404);
             try {
                 $run = $demo->generate($id, $reference);
             } catch (\RuntimeException $exception) {

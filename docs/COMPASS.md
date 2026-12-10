@@ -76,6 +76,11 @@ post-handoff reconciliation. The portable evidence ZIP was verified outside
 EMS. The retention offer is preview-only; no cleanup, new full-turnout run,
 physical paper read-back, or live CCS transmission was performed.
 
+ADR-0007 adds Antipolo as a second scoped Santa Teresita demonstration.
+Named-workspace preview, demo approval and package binding passed for cluster
+10270003 using the same full-face BDT. This does not satisfy the independent
+electoral review gate.
+
 Next: resume the main EMS track with one bounded jurisdiction using
 independently reviewed electoral inputs. Verify the named workspace path
 from OBT preview and approval to precinct packages bound to the approved

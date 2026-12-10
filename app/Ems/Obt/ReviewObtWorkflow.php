@@ -73,11 +73,13 @@ final readonly class ReviewObtWorkflow
         $renderer = null;
         if ($fullFaceDemo) {
             RenderFullFaceReviewedDemo::assertScope($style->definition, $cluster);
-            if ($binding === null || $design !== null) {
+            $reference = config('ems.reference_ballot_faces.2025NLE.'.$cluster);
+            if ($binding === null || $design !== null || ! isset($reference['input_set'])
+                || $inputs->inputSet !== $reference['input_set']) {
                 throw new RuntimeException('Full-face approval requires a named historical revision and the registered design.');
             }
             $request['profile'] = RenderFullFaceReviewedDemo::PROFILE;
-            $renderer = new RenderFullFaceReviewedDemo(app(GenerateReferenceBallotDemo::class), $binding['revision_id']);
+            $renderer = new RenderFullFaceReviewedDemo(app(GenerateReferenceBallotDemo::class), $binding['revision_id'], $cluster);
         }
         $this->generator->execute($style, $this->directory($id), ['source.json' => $source, 'review-request.json' => CanonicalJson::encode($request)], $renderer);
 
@@ -109,12 +111,13 @@ final readonly class ReviewObtWorkflow
         }
         if (($request['profile'] ?? null) === RenderFullFaceReviewedDemo::PROFILE) {
             RenderFullFaceReviewedDemo::assertScope($resolved->definition, $request['cluster_id']);
-            RenderFullFaceReviewedDemo::assertMapping($resolved->definition, $mapping);
+            RenderFullFaceReviewedDemo::assertMapping($resolved->definition, $mapping, $request['cluster_id']);
+            $reference = config('ems.reference_ballot_faces.2025NLE.'.$request['cluster_id']);
             $identity = CanonicalJson::encode(app(GenerateReferenceBallotDemo::class)->choice());
-            if (! isset($request['authoring']) || isset($style['bdt'])
+            if (! isset($request['authoring'], $reference['input_set']) || $inputs->inputSet !== $reference['input_set'] || isset($style['bdt'])
                 || ($manifest['profile'] ?? null) !== RenderFullFaceReviewedDemo::PROFILE
                 || ($mapping['profile'] ?? null) !== RenderFullFaceReviewedDemo::PROFILE
-                || ($manifest['obt_sha256'] ?? null) !== config('ems.reference_ballot_faces.2025NLE.10270021.sha256')
+                || ($manifest['obt_sha256'] ?? null) !== ($reference['sha256'] ?? null)
                 || CanonicalJson::encode($manifest['bdt'] ?? null) !== $identity
                 || CanonicalJson::encode($mapping['bdt'] ?? null) !== $identity) {
                 throw new RuntimeException('Full-face review profile or BDT identity is altered.');

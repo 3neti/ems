@@ -16,6 +16,12 @@ return [
             'cluster_id' => '10270021',
             'root' => storage_path('app/ems-inputs/sinipian-historical'),
         ],
+        'antipolo-historical-demo' => [
+            'label' => 'Antipolo historical demonstration',
+            'election_id' => '2025NLE',
+            'cluster_id' => '10270003',
+            'root' => storage_path('app/ems-inputs/antipolo-historical'),
+        ],
     ],
     'reference_demo' => [
         'bundle' => storage_path('app/ems-inputs/sinipian-full-face'),
@@ -25,8 +31,22 @@ return [
     ],
     'reference_ballot_faces' => [
         '2025NLE' => [
+            '10270003' => [
+                'label' => 'Antipolo, Santa Teresita',
+                'case_id' => 'SANTA-TERESITA-ANTIPOLO-10270003',
+                'input_set' => 'antipolo-historical-demo',
+                'bundle' => storage_path('app/ems-inputs/antipolo-full-face'),
+                'path' => storage_path('app/ems-inputs/ballot-faces/antipolo-10270003-demo.pdf'),
+                'page_prefix' => 'antipolo',
+                'sha256' => '6b49dd4a6e48a46d6f0619fa085bd5d0a65274c672e4fbfa0e5aa22026d57432',
+                'page_sha256' => [
+                    1 => '9ab3e0052a20209af5af87da1ec94e82a94cc5b7322a51a67a8d196519e735d7',
+                    2 => '64e71e8ce841f1d39ed134a3d459ea04135fa1a76867831a285f215e7909a6f6',
+                ],
+            ],
             '10270021' => [
                 'label' => 'Sinipian, Santa Teresita',
+                'input_set' => 'sinipian-historical-demo',
                 'path' => storage_path('app/ems-inputs/ballot-faces/sinipian-10270021-demo.pdf'),
                 'sha256' => '6f852149f41feec9c0c98896eb935761e1e60b5dd85eea89e82efa7f37da43e0',
                 'page_sha256' => [

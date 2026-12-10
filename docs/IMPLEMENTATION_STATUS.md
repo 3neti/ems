@@ -10,6 +10,29 @@ The 565-ballot storage figures are measured reference values, not estimates
 for the current one-ballot run. There is no cleanup endpoint or deletion
 behavior. No full-turnout run was launched and the verified replay is unchanged.
 
+## Antipolo Full-Face Demo
+
+ADR-0007 is accepted and implemented. Named demo revision
+`7cbca092-9c64-4961-8af8-930ec9133396` used the existing full-face BDT v1.0.0,
+an Antipolo-only input set, and a synthetic review record. Both pages rendered
+in Chrome. EMS recorded demo approval for bundle
+`239d1c9688cdf30c9034072bcae8d9438247ad4f6f0c56ecc8810574cb2cae0e`.
+Saved packages 0007A, 0008A and 0009A bind to cluster 10270003 and to the actual
+Antipolo PDF, mapping and approval hashes.
+
+The local mount uses separate `antipolo-full-face` and `antipolo-historical`
+directories under `storage/app/ems-inputs`. The renderer bundle uses the same
+pinned BDT, style and artifact manifest as Sinipian, with the Antipolo case
+mapping. The historical mount uses the same demo-only contest rules and
+registry. The Antipolo source uses the demonstrated case's POP cluster;
+the shared contest applicability is a synthetic assumption, not independent
+electoral review. The reference PDF and two pinned previews come from running
+the installed BDT scenario for `SANTA-TERESITA-ANTIPOLO-10270003`.
+
+The scenario passed its nine checks, qpdf found no syntax or stream errors,
+and 76 mapping and compilation tests passed (461 assertions). The approved
+Sinipian OBT and verified replay were left untouched.
+
 ## Sinipian Portable Evidence Bundle
 
 After post-handoff reconciliation, the operator can download the demonstration

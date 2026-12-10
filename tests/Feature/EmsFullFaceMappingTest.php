@@ -13,6 +13,14 @@ it('rejects wrong full-face widget identities, pages, limits and non-demo use', 
     ], $candidates)];
 
     RenderFullFaceReviewedDemo::assertMapping($definition, $mapping);
+    $antipolo = array_replace($mapping, ['cluster_id' => '10270003']);
+    RenderFullFaceReviewedDemo::assertMapping($definition, $antipolo, '10270003');
+    expect(fn () => RenderFullFaceReviewedDemo::assertMapping($definition, $antipolo, '10270021'))
+        ->toThrow(RuntimeException::class, 'different cluster');
+    expect(fn () => RenderFullFaceReviewedDemo::assertMapping($definition, $mapping, '10270003'))
+        ->toThrow(RuntimeException::class, 'different cluster');
+    expect(fn () => RenderFullFaceReviewedDemo::assertScope($definition, '10270004'))
+        ->toThrow(RuntimeException::class, 'limited');
     foreach (['field_name' => 'wrong', 'maximum_selections' => 2, 'page' => 1] as $key => $value) {
         $changed = $mapping;
         $changed['fields'][0][$key] = $value;

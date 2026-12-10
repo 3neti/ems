@@ -21,7 +21,8 @@ final class GenerateReferenceBallotDemo
 
     public function generate(string $revisionId, array $reference): string
     {
-        $bundle = (string) config('ems.reference_demo.bundle');
+        $bundle = $reference['bundle'] ?? (string) config('ems.reference_demo.bundle');
+        $case = $reference['case_id'] ?? self::CASE_ID;
         if (! is_file($bundle.'/artifact-hashes.json') || hash_file('sha256', $bundle.'/artifact-hashes.json') !== self::INPUT_MANIFEST_SHA256) {
             throw new RuntimeException('The verified reference design and dataset are not mounted.');
         }
@@ -38,42 +39,42 @@ final class GenerateReferenceBallotDemo
         }
         $process = new Process([
             (string) config('ems.reference_demo.python'), (string) config('ems.reference_demo.runner'),
-            '--bundle', $bundle, '--output', $staging, '--case', self::CASE_ID,
+            '--bundle', $bundle, '--output', $staging, '--case', $case,
         ], env: $environment);
         $process->setTimeout(45);
-        if (! $process->run() && $this->matches($staging, $reference['sha256']) && rename($staging, $directory)) {
+        if (! $process->run() && $this->matches($staging, $reference['sha256'], $case) && rename($staging, $directory)) {
             return $run;
         }
 
         throw new RuntimeException('Full-face generation or reference comparison failed. No preview was published.');
     }
 
-    public function pdf(string $revisionId, string $run, string $referenceHash): ?string
+    public function pdf(string $revisionId, string $run, string $referenceHash, string $case = self::CASE_ID): ?string
     {
         if (! Str::isUuid($run)) {
             return null;
         }
         $directory = $this->directory($revisionId, $run);
-        $bytes = @file_get_contents($this->pdfPath($directory));
+        $bytes = @file_get_contents($this->pdfPath($directory, $case));
 
         return is_string($bytes) && hash('sha256', $bytes) === $referenceHash ? $bytes : null;
     }
 
-    public function page(string $revisionId, string $run, int $page): string
+    public function page(string $revisionId, string $run, int $page, string $case = self::CASE_ID): string
     {
-        return $this->directory($revisionId, $run).'/previews/'.self::CASE_ID.'-'.$page.'.png';
+        return $this->directory($revisionId, $run).'/previews/'.$case.'-'.$page.'.png';
     }
 
-    private function matches(string $directory, string $referenceHash): bool
+    private function matches(string $directory, string $referenceHash, string $case): bool
     {
-        $pdf = $this->pdfPath($directory);
+        $pdf = $this->pdfPath($directory, $case);
 
         return is_file($pdf) && hash_file('sha256', $pdf) === $referenceHash;
     }
 
-    private function pdfPath(string $directory): string
+    private function pdfPath(string $directory, string $case): string
     {
-        return $directory.'/OBT-'.self::CASE_ID.'-DEMO.pdf';
+        return $directory.'/OBT-'.$case.'-DEMO.pdf';
     }
 
     private function directory(string $revisionId, string $run): string
@@ -81,8 +82,8 @@ final class GenerateReferenceBallotDemo
         return rtrim((string) config('ems.reference_demo.run_root', storage_path('app/ems/reference-demo-runs')), '/').'/'.$revisionId.'/'.$run;
     }
 
-    public function mapping(string $revisionId, string $run): array
+    public function mapping(string $revisionId, string $run, string $case = self::CASE_ID): array
     {
-        return json_decode(file_get_contents($this->directory($revisionId, $run).'/'.self::CASE_ID.'-mapping.json'), true, 512, JSON_THROW_ON_ERROR);
+        return json_decode(file_get_contents($this->directory($revisionId, $run).'/'.$case.'-mapping.json'), true, 512, JSON_THROW_ON_ERROR);
     }
 }

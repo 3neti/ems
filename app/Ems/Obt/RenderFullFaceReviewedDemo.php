@@ -11,7 +11,7 @@ final readonly class RenderFullFaceReviewedDemo implements ObtRenderer
 {
     public const PROFILE = 'ems-full-face-historical-demo.v1';
 
-    public function __construct(private GenerateReferenceBallotDemo $demo, private string $revisionId) {}
+    public function __construct(private GenerateReferenceBallotDemo $demo, private string $revisionId, private string $cluster) {}
 
     public function render(ObtDefinition $definition): RenderedObt
     {
@@ -28,14 +28,15 @@ final readonly class RenderFullFaceReviewedDemo implements ObtRenderer
             'maximum_selections' => $contest['maximum_selections'],
             'candidates' => array_map(static fn (array $candidate): array => ['code' => $candidate['code'], 'name' => $candidate['label']], $contest['candidates']),
         ], $style['contests']);
-        self::assertScope($definition, '10270021');
+        self::assertScope($definition, $this->cluster);
         if ($expected !== $definition->contests) {
             throw new RuntimeException('Full-face source does not match the validated contest order, labels, codes and limits.');
         }
 
-        $reference = config('ems.reference_ballot_faces.2025NLE.10270021');
+        $reference = config('ems.reference_ballot_faces.2025NLE.'.$this->cluster);
+        $case = $reference['case_id'] ?? GenerateReferenceBallotDemo::CASE_ID;
         $run = $this->demo->generate($this->revisionId, $reference);
-        $mapping = $this->demo->mapping($this->revisionId, $run);
+        $mapping = $this->demo->mapping($this->revisionId, $run, $case);
         $fields = array_map(static fn (array $control): array => [
             'contest_id' => 'SANTA-TERESITA-'.$control['contest_id'],
             'candidate_code' => $control['code'],
@@ -52,21 +53,24 @@ final readonly class RenderFullFaceReviewedDemo implements ObtRenderer
             'bdt' => $this->demo->choice(),
             'fields' => $fields,
         ];
-        self::assertMapping($definition, $result);
+        self::assertMapping($definition, $result, $this->cluster);
 
-        return new RenderedObt($this->demo->pdf($this->revisionId, $run, $reference['sha256']) ?? throw new RuntimeException('Full-face PDF integrity check failed.'), $result);
+        return new RenderedObt($this->demo->pdf($this->revisionId, $run, $reference['sha256'], $case) ?? throw new RuntimeException('Full-face PDF integrity check failed.'), $result);
     }
 
     public static function assertScope(ObtDefinition $definition, string $cluster): void
     {
-        if (! $definition->demonstration || $definition->electionId !== '2025NLE' || $cluster !== '10270021') {
-            throw new RuntimeException('The full-face approval profile is limited to the historical Sinipian demonstration.');
+        if (! $definition->demonstration || $definition->electionId !== '2025NLE' || ! in_array($cluster, ['10270021', '10270003'], true)) {
+            throw new RuntimeException('The full-face approval profile is limited to registered Santa Teresita demonstrations.');
         }
     }
 
-    public static function assertMapping(ObtDefinition $definition, array $mapping): void
+    public static function assertMapping(ObtDefinition $definition, array $mapping, string $cluster = '10270021'): void
     {
-        self::assertScope($definition, (string) ($mapping['cluster_id'] ?? ''));
+        self::assertScope($definition, $cluster);
+        if (($mapping['cluster_id'] ?? null) !== $cluster) {
+            throw new RuntimeException('Full-face mapping belongs to a different cluster.');
+        }
         $expected = [];
         foreach ($definition->contests as $contest) {
             foreach ($contest['candidates'] as $candidate) {

@@ -109,7 +109,9 @@ final readonly class ElectionAuthoring
             }
             $this->assertDependencies($revision);
             $source = $this->store->source($revision);
-            if ($fullFaceDemo && (! $revision->demonstration || $revision->election_code !== '2025NLE' || $source->cluster_id !== '10270021' || $design !== null)) {
+            $reference = config('ems.reference_ballot_faces.'.$revision->election_code.'.'.$source->cluster_id);
+            if ($fullFaceDemo && (! $revision->demonstration || ! isset($reference['input_set'])
+                || $this->store->inputSet($revision) !== $reference['input_set'] || $design !== null)) {
                 throw new RuntimeException('Full-face review is available only for the registered historical demonstration.');
             }
             $review = DB::table('ems_validation_runs')->where('source_id', $source->id)->where('status', 'validated')->first()
