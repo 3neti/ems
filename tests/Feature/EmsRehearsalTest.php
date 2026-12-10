@@ -286,6 +286,7 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $this->post($url.'/scan')->assertRedirect($url);
     expect(session('ems.voting_state.scan'))->toMatchArray(['reconciled' => false, 'verified' => 0, 'tally' => []]);
     $this->post($url.'/return')->assertConflict();
+    $this->post($url.'/attest-return', $officer)->assertConflict();
     $this->get($url.'/return')->assertNotFound();
     $disk->put($pdfPath, $pdfBytes);
     $this->post($url.'/scan')->assertRedirect($url);
@@ -307,8 +308,27 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
         'accepted_ballots' => 1, 'candidate_code_totals' => [$candidate => 1], 'truth_signature_valid' => true]);
     expect($readBack['source_scan_sha256'])->toBe($scan['sha256']);
     $this->get($url.'/return')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $attestation = $officer + ['return_reference' => $return['reference']];
+    $journal = 'ems/restricted-ceremony-journal/return-'.$return['reference'].'.enc';
+    $this->post($url.'/attest-return', ['pin' => '0000'] + $attestation)->assertSessionHasErrors('pin');
+    $this->post($url.'/attest-return', ['return_reference' => str_repeat('a', 32)] + $attestation)->assertConflict();
+    expect($disk->exists($journal))->toBeFalse();
+    $this->post($url.'/attest-return', $attestation)->assertRedirect($url);
+    $encrypted = $disk->get($journal);
+    $entry = json_decode(Crypt::decryptString($encrypted), true, flags: JSON_THROW_ON_ERROR);
+    expect($entry)->toMatchArray(['action' => 'election_return.attest', 'cluster_id' => '10270021',
+        'identity_status' => 'self_declared_unverified', 'declared_full_name' => $officer['full_name'],
+        'pdf_sha256' => $return['pdf_sha256'], 'scan_sha256' => $scan['sha256']])->not->toHaveKey('pin');
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('electionReturn.attestation_receipt', $return['reference'])
+        ->missing('electionReturn.declared_full_name')->missing('electionReturn.mobile_number'));
+    $this->post($url.'/attest-return', $attestation)->assertRedirect($url);
+    expect($disk->get($journal))->toBe($encrypted);
+    $this->post($url.'/scan')->assertConflict();
+    $this->post($url.'/return')->assertConflict();
     $disk->put($returnDirectory.'/election-return.pdf', 'changed');
     $this->get($url.'/return')->assertConflict();
+    $this->post($url.'/attest-return', $attestation)->assertConflict();
     expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

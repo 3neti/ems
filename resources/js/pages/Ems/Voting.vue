@@ -9,6 +9,9 @@ const attest = () => spoil.post(props.status === 'accepted' ? props.actions.clos
 const accept = useForm({ pdf: null });
 const scanBallots = useForm({});
 const generateReturn = useForm({});
+const attestReturn = useForm({ full_name: '', mobile: '', role: '', pin: '' });
+const confirmReturn = () => attestReturn.transform(data => ({ ...data, return_reference: props.electionReturn.reference }))
+    .post(props.actions['attest-return'], { onSuccess: () => attestReturn.reset(), onFinish: () => attestReturn.reset('pin') });
 const classifications = { verified: 'Verified and counted', unreadable: 'No readable QR; not counted', duplicate_exact: 'Duplicate; not counted', conflicting: 'Conflicting evidence', invalid_scan: 'Invalid scan', wrong_context: 'Wrong election context', unaccepted: 'Not in the frozen set' };
 const field = 'rounded border border-stone-500 bg-stone-900 p-2';
 const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 px-4 py-2 disabled:opacity-50';
@@ -76,7 +79,7 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
             </section>
             <section v-if="closure" class="mt-5 grid gap-3 border-t border-stone-600 pt-4">
                 <h2 class="text-lg font-semibold">Scan and Tally</h2>
-                <button type="button" :class="button" :disabled="scanBallots.processing || generateReturn.processing" @click="scanBallots.post(actions.scan)">
+                <button v-if="!electionReturn?.attestation_receipt" type="button" :class="button" :disabled="scanBallots.processing || generateReturn.processing || attestReturn.processing" @click="scanBallots.post(actions.scan)">
                     {{ scanBallots.processing ? 'Scanning saved PDFs' : scan ? 'Scan again' : 'Scan saved PDFs' }}
                 </button>
                 <template v-if="scan">
@@ -106,6 +109,26 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                 <template v-if="electionReturn">
                     <p role="status" class="text-teal-200">Truth QR read-back verified: precinct and totals match.</p>
                     <a :href="returnUrl" target="_blank" rel="noopener" class="text-teal-200 underline">Open verified Election Return PDF</a>
+                    <p v-if="electionReturn.attestation_receipt" role="status" class="break-all text-teal-200">
+                        Demo BEI attestation recorded. Receipt: <code>{{ electionReturn.attestation_receipt }}</code>
+                    </p>
+                    <details v-else>
+                        <summary>BEI attestation</summary>
+                        <form class="mt-3 grid max-w-sm gap-3" @submit.prevent="confirmReturn">
+                            <p>Officer details are self-declared and not verified.</p>
+                            <label class="grid gap-1">Declared full name <input v-model.trim="attestReturn.full_name" :class="field" required maxlength="150" autocomplete="off" /></label>
+                            <label class="grid gap-1">Mobile number <input v-model.trim="attestReturn.mobile" :class="field" type="tel" required maxlength="13" autocomplete="off" /></label>
+                            <label class="grid gap-1">Declared role
+                                <select v-model="attestReturn.role" :class="field" required>
+                                    <option value="" disabled>Select role</option>
+                                    <option v-for="(label, role) in roles" :key="role" :value="role">{{ label }}</option>
+                                </select>
+                            </label>
+                            <label class="grid gap-1">PIN <input v-model="attestReturn.pin" :class="field" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" /></label>
+                            <p v-for="(error, key) in attestReturn.errors" :key="key" role="alert" class="text-red-300">{{ error }}</p>
+                            <button :class="button" :disabled="attestReturn.processing || scanBallots.processing">Attest to verified Return</button>
+                        </form>
+                    </details>
                 </template>
                 <button v-else type="button" :class="button" :disabled="generateReturn.processing || scanBallots.processing" @click="generateReturn.post(actions.return)">
                     {{ generateReturn.processing ? 'Generating and verifying' : 'Generate Election Return' }}

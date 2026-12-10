@@ -39,7 +39,7 @@ final class EmsVotingController extends Controller
             'workspaceUrl' => route('ems.workspace', absolute: false),
             'openingUrl' => route('ems.workspace.opening', absolute: false),
             'ballotUrl' => route('ems.workspace.voting.ballot', absolute: false),
-            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return'])->mapWithKeys(fn (string $action) => [
+            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return', 'attest-return'])->mapWithKeys(fn (string $action) => [
                 $action => route('ems.workspace.voting.store', ['action' => $action], false),
             ])->all(),
         ]);
@@ -91,9 +91,12 @@ final class EmsVotingController extends Controller
             }
             $request->session()->forget('ems.voting_control');
             $state['status'] = 'redeemed';
-        } elseif (in_array($action, ['spoil', 'close'], true)) {
-            abort_unless($action === 'close' ? in_array($status, ['accepted', 'closed'], true)
-                : ($status === 'redeemed' && $state['attempt'] === 1), 409);
+        } elseif (in_array($action, ['spoil', 'close', 'attest-return'], true)) {
+            abort_unless(match ($action) {
+                'attest-return' => $status === 'closed' && isset($state['election_return']),
+                'close' => in_array($status, ['accepted', 'closed'], true),
+                'spoil' => $status === 'redeemed' && $state['attempt'] === 1,
+            }, 409);
             $validator = Validator::make($request->only('full_name', 'mobile', 'role', 'pin'), [
                 'full_name' => ['required', 'string', 'max:150'],
                 'mobile' => ['required', 'string', 'regex:/\A(?:09|\+639)[0-9]{9}\z/'],
@@ -114,6 +117,8 @@ final class EmsVotingController extends Controller
             if ($action === 'close') {
                 $state['closure'] = $close->execute($state, $opening, $operator, $officer);
                 $state['status'] = 'closed';
+            } elseif ($action === 'attest-return') {
+                $state['election_return']['attestation_receipt'] = $voting->attestReturn($state, $operator, $officer, $request->input('return_reference'));
             } else {
                 $voting->spoil($state, $opening, $operator, $officer);
                 $state['attempt'] = 2;
@@ -121,10 +126,12 @@ final class EmsVotingController extends Controller
             }
         } elseif ($action === 'scan') {
             abort_unless($status === 'closed', 409, 'Close Polls before scanning.');
+            abort_if(isset($state['election_return']['attestation_receipt']), 409, 'The Election Return is already attested.');
             $state['scan'] = $voting->scan($state);
             unset($state['election_return']);
         } elseif ($action === 'return') {
             abort_unless($status === 'closed', 409, 'Close Polls before generating the Election Return.');
+            abort_if(isset($state['election_return']['attestation_receipt']), 409, 'The Election Return is already attested.');
             $state['election_return'] = $voting->generateReturn($state);
         } else {
             abort_unless($action === 'accept' && $status === 'redeemed', 409);

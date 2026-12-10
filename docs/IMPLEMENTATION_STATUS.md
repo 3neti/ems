@@ -1,5 +1,19 @@
 # EMS Implementation Status
 
+## Sinipian Election Return Attestation
+
+The named operator can record a demo BEI attestation only for the current
+verified Return. Its encrypted journal binds the declared officer and separate
+EMS operator to the close, scan, Return and PDF hashes. The UI shows only the
+receipt. The demo PIN confirms the last four mobile digits; it is not stored
+and does not verify officer identity. The attestation does not alter the PDF.
+Rescanning or regeneration is blocked after attestation in the exercise.
+
+Chrome rejected the wrong PIN and recorded the attestation with the correct PIN.
+Print preview showed three pages: the readable one-ballot tally for cluster
+10270021 and both Truth QR pages. No print job was submitted. The frontend
+build and 11 rehearsal tests passed (389 assertions). Verified replay unchanged.
+
 ## Sinipian Election Return Exercise
 
 After Scan and Tally reconciles, the named operator can generate a demonstration

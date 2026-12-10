@@ -134,6 +134,57 @@ final class SinipianVoting
         return $path;
     }
 
+    public function attestReturn(array $state, string $operator, array $officer, mixed $reference): string
+    {
+        $return = $state['election_return'] ?? [];
+        abort_unless(is_string($reference) && preg_match('/\A[a-f0-9]{32}\z/', $reference) === 1
+            && $reference === ($return['reference'] ?? null) && ($state['scan']['reconciled'] ?? false),
+            409, 'Review the current verified Election Return first.');
+        $this->returnPdf($state);
+        $directory = $this->directory($state);
+        $proof = json_decode(file_get_contents($directory."/return-{$reference}/read-back.json"), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless(($proof['read_back']['truth_signature_valid'] ?? false)
+            && $proof['read_back']['election_id'] === '2025NLE' && $proof['read_back']['precinct_id'] === '10270021'
+            && $proof['pdf_sha256'] === $return['pdf_sha256'] && $proof['return_sha256'] === $return['return_sha256']
+            && $proof['source_scan_sha256'] === $state['scan']['sha256']
+            && $proof['read_back']['accepted_ballots'] === $state['scan']['accepted']
+            && $proof['read_back']['candidate_code_totals'] === $state['scan']['tally']
+            && hash_file('sha256', $directory.'/scan-'.$state['scan']['reference'].'.json') === $state['scan']['sha256']
+            && hash_file('sha256', $directory.'/worm/closure/election-close.json') === $state['closure']['certificate_sha256'],
+            409, 'Verified Election Return evidence changed.');
+        $entry = [
+            'schema' => 'sinipian-election-return-attestation.v1',
+            'id' => $reference,
+            'action' => 'election_return.attest',
+            'mode' => 'demonstration',
+            'opening_id' => $state['opening'],
+            'voting_run_id' => $state['id'],
+            'election_id' => '2025NLE',
+            'cluster_id' => '10270021',
+            'close_certificate_sha256' => $state['closure']['certificate_sha256'],
+            'scan_sha256' => $state['scan']['sha256'],
+            'return_sha256' => $return['return_sha256'],
+            'pdf_sha256' => $return['pdf_sha256'],
+            'ems_operator_id' => $operator,
+            'declared_full_name' => $officer['full_name'],
+            'declared_role' => $officer['role'],
+            'mobile_number' => $officer['mobile'],
+            'identity_status' => 'self_declared_unverified',
+        ];
+        $disk = Storage::disk('local');
+        $journal = "ems/restricted-ceremony-journal/return-{$reference}.enc";
+        if ($disk->exists($journal)) {
+            $previous = json_decode(Crypt::decryptString($disk->get($journal)), true, flags: JSON_THROW_ON_ERROR);
+            unset($previous['recorded_at']);
+            abort_unless($previous === $entry, 409, 'A different attestation is already recorded for this Return.');
+        } else {
+            abort_unless($disk->put($journal, Crypt::encryptString(json_encode($entry + ['recorded_at' => now()->toIso8601String()], JSON_THROW_ON_ERROR)), 'private'),
+                503, 'Election Return attestation could not be recorded.');
+        }
+
+        return $reference;
+    }
+
     public function serial(array $state): string
     {
         return 'SINIPIAN-VOTING-'.strtoupper(str_replace('-', '', $state['id'])).'-00'.$state['attempt'];
