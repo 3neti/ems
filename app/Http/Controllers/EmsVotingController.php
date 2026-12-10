@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Ems\Authoring\CloseSinipianVoting;
 use App\Ems\Authoring\RecordSinipianFtsSeal;
 use App\Ems\Authoring\SinipianVoting;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -34,6 +35,7 @@ final class EmsVotingController extends Controller
             'scan' => ($state['status'] ?? null) === 'closed' ? ($state['scan'] ?? null) : null,
             'electionReturn' => ($state['status'] ?? null) === 'closed' ? ($state['election_return'] ?? null) : null,
             'returnUrl' => route('ems.workspace.voting.return', absolute: false),
+            'reconciliationUrl' => route('ems.workspace.voting.reconciliation', absolute: false),
             'control' => $state && $state['status'] === 'issued' && is_string($code) ? Crypt::decryptString($code) : null,
             'roles' => RecordSinipianFtsSeal::Roles,
             'workspaceUrl' => route('ems.workspace', absolute: false),
@@ -54,6 +56,17 @@ final class EmsVotingController extends Controller
         abort_unless(($state['status'] ?? null) === 'closed', 404);
 
         return response()->file($voting->returnPdf($state), ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function reconciliation(Request $request, SinipianVoting $voting): JsonResponse
+    {
+        $operator = $this->requireDemo($request);
+        $opening = $request->session()->get('ems.voting_opening_id');
+        $voting->verifyOpening($opening, $operator);
+        $state = $this->state($request, $opening);
+        abort_unless(($state['status'] ?? null) === 'closed', 409);
+
+        return response()->json($voting->reconciliation($state, $operator), headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function ballot(Request $request, SinipianVoting $voting): BinaryFileResponse

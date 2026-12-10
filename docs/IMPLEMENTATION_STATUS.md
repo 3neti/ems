@@ -1,5 +1,19 @@
 # EMS Implementation Status
 
+## Sinipian Post-Handoff Reconciliation
+
+The operator can check the completed handoff and open a read-only JSON report.
+The report checks the frozen ledger commitment, close certificate, scan
+tally, attested Return and received PDF against the saved CCS read-back.
+Missing or conflicting evidence blocks the report. It includes exclusions and
+evidence references, but omits private officer details. Neither physical paper
+read-back nor live CCS transmission is part of this check.
+
+Chrome showed two issued, one spoiled and one verified, with one unreadable
+scan and one duplicate excluded. The build and all 11 rehearsal tests passed
+(433 assertions), including rejection of a changed CCS tally. The verified
+replay was left untouched.
+
 ## Sinipian Simulated CCS Handoff
 
 The local exercise hands off only the attested Return. The receiving worker

@@ -1,7 +1,8 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
-const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, electionReturn: Object, returnUrl: String, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
+const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, electionReturn: Object, returnUrl: String, reconciliationUrl: String, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
 const issue = useForm({});
 const redeem = useForm({ control: '' });
 const spoil = useForm({ full_name: '', mobile: '', role: '', pin: '' });
@@ -10,6 +11,23 @@ const accept = useForm({ pdf: null });
 const scanBallots = useForm({});
 const generateReturn = useForm({});
 const handoff = useForm({});
+const reconciliation = ref(null);
+const reconciling = ref(false);
+const reconciliationError = ref('');
+const reconcile = async () => {
+    reconciliation.value = null;
+    reconciliationError.value = '';
+    reconciling.value = true;
+    try {
+        const response = await fetch(props.reconciliationUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error();
+        reconciliation.value = await response.json();
+    } catch {
+        reconciliationError.value = 'Reconciliation unavailable. Check that the handoff evidence is intact.';
+    } finally {
+        reconciling.value = false;
+    }
+};
 const attestReturn = useForm({ full_name: '', mobile: '', role: '', pin: '' });
 const confirmReturn = () => attestReturn.transform(data => ({ ...data, return_reference: props.electionReturn.reference }))
     .post(props.actions['attest-return'], { onSuccess: () => attestReturn.reset(), onFinish: () => attestReturn.reset('pin') });
@@ -122,6 +140,20 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                         <button v-else type="button" :class="button" :disabled="handoff.processing" @click="handoff.post(actions.handoff)">
                             {{ handoff.processing ? 'Verifying received Return' : 'Hand off to simulated CCS' }}
                         </button>
+                    </section>
+                    <section v-if="electionReturn.ccs" class="grid gap-2 border-t border-stone-600 pt-3">
+                        <h3 class="font-semibold">Post-handoff reconciliation</h3>
+                        <button type="button" :class="button" :disabled="reconciling" @click="reconcile">Check reconciliation</button>
+                        <p v-if="reconciliationError" role="alert" class="text-red-300">{{ reconciliationError }}</p>
+                        <template v-if="reconciliation">
+                            <p role="status" class="text-teal-200">Frozen ledger, scan tally, attested Return and CCS receipt match.</p>
+                            <p>{{ reconciliation.ballots.issued }} issued · {{ reconciliation.ballots.spoiled }} spoiled · {{ reconciliation.ballots.verified }} verified</p>
+                            <ul v-if="Object.keys(reconciliation.excluded_scans).length">
+                                <li v-for="(count, kind) in reconciliation.excluded_scans" :key="kind">{{ count }} · {{ classifications[kind] ?? kind }}</li>
+                            </ul>
+                            <p>Not tested: physical paper read-back or live CCS transmission.</p>
+                            <a :href="reconciliationUrl" target="_blank" rel="noopener" class="text-teal-200 underline">Open reconciliation JSON</a>
+                        </template>
                     </section>
                     <details v-if="!electionReturn.attestation_receipt">
                         <summary>BEI attestation</summary>

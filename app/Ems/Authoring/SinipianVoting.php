@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use LBHurtado\BallotPdf\Application\BuildElectionCloseCertificate;
+use LBHurtado\BallotPdf\Infrastructure\Storage\FilesystemAcceptanceLedger;
+use LBHurtado\BallotPdf\Support\CanonicalJson;
 
 final class SinipianVoting
 {
@@ -187,6 +190,21 @@ final class SinipianVoting
 
     public function handoffReturn(array $state, string $operator): array
     {
+        $record = $this->returnAttestation($state, $operator);
+        $reference = $record['id'];
+        $id = bin2hex(random_bytes(16));
+        $this->worker('receive-return', $state, [$record['close_certificate_sha256'], $state['scan']['reference'],
+            $record['scan_sha256'], $reference, $record['pdf_sha256'], $id]);
+        $proof = $this->evidence($this->directory($state)."/ccs-{$id}/receipt.json");
+        abort_unless($proof['receipt'] === $id && $proof['attestation_receipt'] === $reference
+            && $proof['pdf_sha256'] === $record['pdf_sha256'] && $proof['read_back']['truth_signature_valid'] === true, 503);
+
+        return ['receipt' => $id, 'cluster' => $proof['read_back']['precinct_id'],
+            'accepted' => $proof['read_back']['accepted_ballots'], 'qr_parts' => $proof['qr_parts']];
+    }
+
+    private function returnAttestation(array $state, string $operator): array
+    {
         $return = $state['election_return'] ?? [];
         $reference = $return['attestation_receipt'] ?? null;
         abort_unless(is_string($reference) && $reference === $return['reference']
@@ -200,15 +218,71 @@ final class SinipianVoting
             && $record['pdf_sha256'] === $return['pdf_sha256'] && $record['return_sha256'] === $return['return_sha256']
             && $record['scan_sha256'] === $state['scan']['sha256']
             && $record['close_certificate_sha256'] === $state['closure']['certificate_sha256'], 409, 'Return attestation does not match the exercise.');
-        $id = bin2hex(random_bytes(16));
-        $this->worker('receive-return', $state, [$record['close_certificate_sha256'], $state['scan']['reference'],
-            $record['scan_sha256'], $reference, $record['pdf_sha256'], $id]);
-        $proof = json_decode(file_get_contents($this->directory($state)."/ccs-{$id}/receipt.json"), true, flags: JSON_THROW_ON_ERROR);
-        abort_unless($proof['receipt'] === $id && $proof['attestation_receipt'] === $reference
-            && $proof['pdf_sha256'] === $record['pdf_sha256'] && $proof['read_back']['truth_signature_valid'] === true, 503);
 
-        return ['receipt' => $id, 'cluster' => $proof['read_back']['precinct_id'],
-            'accepted' => $proof['read_back']['accepted_ballots'], 'qr_parts' => $proof['qr_parts']];
+        return $record;
+    }
+
+    public function reconciliation(array $state, string $operator): array
+    {
+        $return = $state['election_return'] ?? [];
+        $ccs = $return['ccs'] ?? [];
+        $id = $ccs['receipt'] ?? '';
+        abort_unless(preg_match('/\A[a-f0-9]{32}\z/', $id) === 1, 409, 'Complete simulated CCS handoff first.');
+        $attestation = $this->returnAttestation($state, $operator);
+        $root = $this->directory($state);
+        $closeHash = $attestation['close_certificate_sha256'];
+        $close = $this->evidence($root.'/worm/closure/election-close.json', $closeHash);
+        $this->evidence($root.'/ledger/.closed.json', $closeHash);
+        $ledger = new FilesystemAcceptanceLedger($root.'/ledger');
+        $counts = $close['reconciliation'];
+        $frozen = (new BuildElectionCloseCertificate)->execute('2025NLE', '10270021', $close['closed_at'], $ledger->records(),
+            $close['tally_rules_hash'], $close['trust_roster_hash'], $counts);
+        $scan = $this->evidence($root.'/scan-'.$state['scan']['reference'].'.json', $attestation['scan_sha256']);
+        $returnRoot = $root.'/return-'.$return['reference'];
+        $returnData = $this->evidence($returnRoot.'/election-return.json', $attestation['return_sha256']);
+        $sender = $this->evidence($returnRoot.'/read-back.json');
+        $receipt = $this->evidence($root."/ccs-{$id}/receipt.json");
+        $decoded = $receipt['read_back'] ?? [];
+        $tally = $scan['provisional_tally'];
+        $received = $root."/ccs-{$id}/received-return.pdf";
+        abort_unless($frozen->acceptedSerials === $close['accepted_serials'] && count($frozen->acceptedSerials) === $counts['accepted']
+            && $frozen->castSetCommitment === $close['cast_set_commitment'] && $frozen->lastAcceptanceSequence === $close['last_acceptance_sequence']
+            && $counts['issued'] === $counts['spoiled'] + $counts['accepted']
+            && $scan['reconciled'] === true && $scan['close_certificate_sha256'] === $closeHash
+            && $scan['accepted_count'] === $counts['accepted'] && $scan['scanned_count'] === $counts['accepted']
+            && $returnData['close_certificate_sha256'] === $closeHash && $returnData['source_scan_sha256'] === $attestation['scan_sha256']
+            && $returnData['tally'] === $tally && $returnData['accepted_ballots'] === $counts['accepted']
+            && ($receipt['schema'] ?? null) === 'sinipian-demo-ccs-receipt.v1' && ($receipt['receipt'] ?? null) === $id
+            && ($receipt['attestation_receipt'] ?? null) === $attestation['id'] && ($receipt['source_scan_sha256'] ?? null) === $attestation['scan_sha256']
+            && ($receipt['return_sha256'] ?? null) === $attestation['return_sha256'] && ($receipt['pdf_sha256'] ?? null) === $attestation['pdf_sha256']
+            && is_file($received) && hash_file('sha256', $received) === $attestation['pdf_sha256']
+            && ($receipt['qr_parts'] ?? null) === $ccs['qr_parts'] && $decoded === ($sender['read_back'] ?? null)
+            && ($decoded['truth_signature_valid'] ?? false) === true && $decoded['election_id'] === '2025NLE' && $decoded['precinct_id'] === '10270021'
+            && $decoded['return_hash'] === $attestation['return_sha256']
+            && $decoded['tally_hash'] === hash('sha256', CanonicalJson::encode($tally))
+            && $decoded['candidate_code_totals'] === $tally && $decoded['accepted_ballots'] === $counts['accepted'],
+            409, 'Post-handoff evidence does not reconcile.');
+        $excluded = array_count_values(array_filter(array_column($scan['events'], 'classification'), static fn ($value) => $value !== 'verified'));
+
+        return [
+            'schema' => 'sinipian-post-handoff-reconciliation.v1', 'mode' => 'demonstration', 'status' => 'reconciled',
+            'election_id' => '2025NLE', 'cluster_id' => '10270021',
+            'ballots' => ['issued' => $counts['issued'], 'spoiled' => $counts['spoiled'], 'accepted' => $counts['accepted'], 'verified' => $scan['scanned_count']],
+            'excluded_scans' => $excluded, 'tally' => $tally, 'qr_parts' => $receipt['qr_parts'],
+            'references' => array_intersect_key($attestation, array_flip(['close_certificate_sha256', 'scan_sha256', 'return_sha256', 'pdf_sha256']))
+                + ['attestation_receipt' => $attestation['id'], 'ccs_receipt' => $id],
+            'not_tested' => ['physical_paper_read_back', 'live_ccs_transmission'],
+        ];
+    }
+
+    private function evidence(string $path, ?string $hash = null): array
+    {
+        $bytes = is_readable($path) ? file_get_contents($path) : false;
+        abort_unless(is_string($bytes) && ($hash === null || hash('sha256', $bytes) === $hash), 409, 'Reconciliation evidence is missing or changed.');
+        $data = json_decode($bytes, true);
+        abort_unless(is_array($data), 409, 'Invalid reconciliation evidence.');
+
+        return $data;
     }
 
     public function serial(array $state): string

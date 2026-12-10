@@ -311,6 +311,7 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $attestation = $officer + ['return_reference' => $return['reference']];
     $journal = 'ems/restricted-ceremony-journal/return-'.$return['reference'].'.enc';
     $this->post($url.'/handoff')->assertConflict();
+    $this->getJson($url.'/reconciliation')->assertConflict();
     $this->post($url.'/attest-return', ['pin' => '0000'] + $attestation)->assertSessionHasErrors('pin');
     $this->post($url.'/attest-return', ['return_reference' => str_repeat('a', 32)] + $attestation)->assertConflict();
     expect($disk->exists($journal))->toBeFalse();
@@ -345,6 +346,15 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('electionReturn.ccs', $ccs));
     $this->post($url.'/handoff')->assertRedirect($url);
     expect(session('ems.voting_state.election_return.ccs'))->toBe($ccs);
+    $this->getJson($url.'/reconciliation')->assertOk()
+        ->assertJsonPath('status', 'reconciled')->assertJsonPath('cluster_id', '10270021')
+        ->assertJsonPath('ballots', ['issued' => 2, 'spoiled' => 1, 'accepted' => 1, 'verified' => 1])
+        ->assertJsonPath('excluded_scans.unreadable', 1)->assertJsonPath('excluded_scans.duplicate_exact', 1)
+        ->assertJsonPath('tally', [$candidate => 1])->assertJsonPath('references.ccs_receipt', $ccs['receipt'])
+        ->assertJsonMissingPath('references.mobile_number')->assertJsonMissingPath('references.declared_full_name');
+    $received['read_back']['accepted_ballots'] = 2;
+    $disk->put($intake.'/receipt.json', json_encode($received, JSON_THROW_ON_ERROR));
+    $this->getJson($url.'/reconciliation')->assertConflict();
     expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });
