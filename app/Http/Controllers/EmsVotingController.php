@@ -31,12 +31,13 @@ final class EmsVotingController extends Controller
             'serial' => $state ? $voting->serial($state) : null,
             'receipt' => $state['receipt'] ?? null,
             'closure' => $state['closure'] ?? null,
+            'scan' => ($state['status'] ?? null) === 'closed' ? ($state['scan'] ?? null) : null,
             'control' => $state && $state['status'] === 'issued' && is_string($code) ? Crypt::decryptString($code) : null,
             'roles' => RecordSinipianFtsSeal::Roles,
             'workspaceUrl' => route('ems.workspace', absolute: false),
             'openingUrl' => route('ems.workspace.opening', absolute: false),
             'ballotUrl' => route('ems.workspace.voting.ballot', absolute: false),
-            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close'])->mapWithKeys(fn (string $action) => [
+            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan'])->mapWithKeys(fn (string $action) => [
                 $action => route('ems.workspace.voting.store', ['action' => $action], false),
             ])->all(),
         ]);
@@ -105,6 +106,9 @@ final class EmsVotingController extends Controller
                 $state['attempt'] = 2;
                 $state['status'] = 'spoiled';
             }
+        } elseif ($action === 'scan') {
+            abort_unless($status === 'closed', 409, 'Close Polls before scanning.');
+            $state['scan'] = $voting->scan($state);
         } else {
             abort_unless($action === 'accept' && $status === 'redeemed', 409);
             $validator = Validator::make($request->only('pdf'), ['pdf' => ['required', 'file', 'mimes:pdf', 'max:8192']]);

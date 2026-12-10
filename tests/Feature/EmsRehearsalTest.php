@@ -202,6 +202,7 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $this->get($url.'/ballot')->assertNotFound();
     $this->post($url.'/redeem', ['control' => $first])->assertRedirect($url);
     $this->post($url.'/close', $officer)->assertConflict();
+    $this->post($url.'/scan')->assertConflict();
     $this->post($url.'/redeem', ['control' => $first])->assertConflict();
     $this->get($url.'/ballot')->assertDownload('sinipian-demo-ballot.pdf');
     $this->post($url.'/spoil', ['pin' => '9999'] + $officer)->assertSessionHasErrors('pin');
@@ -280,6 +281,16 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $this->post($url.'/issue')->assertConflict();
     $this->post($url.'/accept')->assertConflict();
     $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('status', 'closed')->where('closure', $closure)->missing('tally')->missing('selections'));
+        ->where('status', 'closed')->where('closure', $closure)->where('scan', null)->missing('tally')->missing('selections'));
+    $disk->delete($pdfPath);
+    $this->post($url.'/scan')->assertRedirect($url);
+    expect(session('ems.voting_state.scan'))->toMatchArray(['reconciled' => false, 'verified' => 0, 'tally' => []]);
+    $disk->put($pdfPath, $pdfBytes);
+    $this->post($url.'/scan')->assertRedirect($url);
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('scan.reconciled', true)->where('scan.accepted', 1)->where('scan.verified', 1)
+        ->where('scan.events.0.classification', 'verified')->where('scan.events.1.classification', 'unreadable')
+        ->where('scan.events.2.classification', 'duplicate_exact')->where('scan.tally', [$candidate => 1]));
+    expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

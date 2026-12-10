@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../packages/ballot-pdf",
-                "reference": "5889babe9f69fb0f8a28211d7c0cffd8418b9a9d"
+                "reference": "d526e293774f98d5f1fee2c8ceeb78697d0db360"
             },
             "require": {
                 "3neti/truth-qr": "^0.3",

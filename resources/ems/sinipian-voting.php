@@ -3,17 +3,21 @@
 declare(strict_types=1);
 
 use LBHurtado\BallotPdf\Application\FinalizeAndAcceptBallot;
+use LBHurtado\BallotPdf\Application\ReconcileScannedBallots;
 use LBHurtado\BallotPdf\Contracts\BallotPayloadCodec;
 use LBHurtado\BallotPdf\Contracts\PdfMaterializer;
 use LBHurtado\BallotPdf\Domain\Ballot\BallotSession;
 use LBHurtado\BallotPdf\Domain\Context\ContestDefinition;
 use LBHurtado\BallotPdf\Domain\Context\ElectionContext;
+use LBHurtado\BallotPdf\Domain\Evidence\ElectionCloseCertificate;
 use LBHurtado\BallotPdf\Domain\Stock\BallotSerial;
 use LBHurtado\BallotPdf\Domain\Stock\BallotStock;
 use LBHurtado\BallotPdf\Infrastructure\Signing\DeterministicPdfSignatureProvider;
 use LBHurtado\BallotPdf\Infrastructure\Signing\DeterministicRecordSigner;
+use LBHurtado\BallotPdf\Infrastructure\Signing\DeterministicRecordVerifier;
 use LBHurtado\BallotPdf\Infrastructure\Storage\FilesystemAcceptanceLedger;
 use LBHurtado\BallotPdf\Infrastructure\Storage\FilesystemWormStore;
+use LBHurtado\BallotPdf\Infrastructure\Verification\ZbarPdfQrScanner;
 use LBHurtado\BallotPdf\Support\CanonicalJson;
 use LBHurtado\TruthQr\Contracts\CandidateCodes;
 use LBHurtado\TruthQr\Contracts\SigningKeyProvider;
@@ -59,7 +63,7 @@ function proofRenderer(string ...$arguments): void
 }
 
 [$mode, $reportPath, $root] = array_pad(array_slice($argv, 1), 3, '');
-requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept'], true) && $root !== '', 'Usage: issue|open|accept EMS-report.json run-directory [serial|marked.pdf] [serial]');
+requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept', 'scan'], true) && $root !== '', 'Expected issue, open, accept or scan with EMS report and run directory.');
 $report = readProofJson($reportPath);
 $bundle = dirname($report['obt_pdf']);
 $manifest = readProofJson($bundle.'/manifest.json');
@@ -117,13 +121,15 @@ if ($mode === 'open') {
 }
 
 requireProof(is_file($sessionReference) && file_get_contents($sessionReference) === $obtHash, 'Open this approved demo ballot with the issued control number first.');
-requireProof(isset($argv[4]) && is_file($argv[4]), 'Provide a marked copy of the issued ballot.');
-$serial = $argv[5] ?? '';
-requireProof(preg_match('/\ASINIPIAN-VOTING-[A-F0-9]{32}-00[12]\z/', $serial) === 1, 'Invalid voting exercise serial.');
-$fieldsPath = $root.'/'.'marked-fields-'.bin2hex(random_bytes(8)).'.json';
-proofRenderer('read', $argv[4], $mapPath, $fieldsPath, $serial);
-$marked = readProofJson($fieldsPath);
-requireProof($marked !== [], 'Select at least one choice for this rehearsal.');
+if ($mode === 'accept') {
+    requireProof(isset($argv[4]) && is_file($argv[4]), 'Provide a marked copy of the issued ballot.');
+    $serial = $argv[5] ?? '';
+    requireProof(preg_match('/\ASINIPIAN-VOTING-[A-F0-9]{32}-00[12]\z/', $serial) === 1, 'Invalid voting exercise serial.');
+    $fieldsPath = $root.'/marked-fields-'.bin2hex(random_bytes(8)).'.json';
+    proofRenderer('read', $argv[4], $mapPath, $fieldsPath, $serial);
+    $marked = readProofJson($fieldsPath);
+    requireProof($marked !== [], 'Select at least one choice for this rehearsal.');
+}
 $context = new ElectionContext('2025NLE', '10270021', $style['ballot_style_id'], $mappingHash, 'pdf-authoritative');
 $contests = $codeToContest = [];
 foreach ($style['contests'] as $contest) {
@@ -168,19 +174,23 @@ $candidateCodes = new class($codeToContest) implements CandidateCodes
         return $out;
     }
 };
-$pair = sodium_crypto_sign_keypair();
-$keys = new class($pair) implements SigningKeyProvider, TrustedPublicKeyResolver
+$pair = $mode === 'scan' ? null : sodium_crypto_sign_keypair();
+$public = $pair === null ? base64_decode(trim(file_get_contents($root.'/demo-public-key.txt')), true) : sodium_crypto_sign_publickey($pair);
+requireProof(is_string($public) && strlen($public) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES, 'Invalid demo ballot key.');
+$keys = new class($pair, $public) implements SigningKeyProvider, TrustedPublicKeyResolver
 {
-    public function __construct(private string $pair) {}
+    public function __construct(private ?string $pair, private string $public) {}
 
     public function forRecord(string $purpose, string $electionId, string $precinctId): SigningKey
     {
+        requireProof($this->pair !== null, 'The scan worker cannot sign ballots.');
+
         return new SigningKey('sinipian-demo-only', sodium_crypto_sign_secretkey($this->pair));
     }
 
     public function resolve(string $keyId, string $purpose, string $electionId, string $precinctId): ?string
     {
-        return $keyId === 'sinipian-demo-only' && $electionId === '2025NLE' && $precinctId === '10270021' ? sodium_crypto_sign_publickey($this->pair) : null;
+        return $keyId === 'sinipian-demo-only' && $purpose === 'election.ballot.v2' && $electionId === '2025NLE' && $precinctId === '10270021' ? $this->public : null;
     }
 };
 $signed = new SignedBallotQrPayload(new BallotQrPayload(new TruthJson, $candidateCodes), new Ed25519RecordSigner($keys, $keys));
@@ -198,6 +208,39 @@ $codec = new class($signed) implements BallotPayloadCodec
         return $this->signed->decode((new SignedBallotPayloadEnvelope)->unwrap($scans[0]));
     }
 };
+if ($mode === 'scan') {
+    requireProof(class_exists(ReconcileScannedBallots::class), 'Strict scan reconciliation is not installed.');
+    $certificateFile = $root.'/worm/closure/election-close.json';
+    requireProof(is_file($certificateFile) && hash_file('sha256', $certificateFile) === ($argv[4] ?? ''), 'Close certificate changed.');
+    $close = readProofJson($certificateFile);
+    $certificate = new ElectionCloseCertificate(
+        $close['election_id'], $close['scope'], $close['closed_at'], $close['last_acceptance_sequence'],
+        $close['accepted_serials'], $close['cast_set_commitment'], $close['tally_rules_hash'], $close['trust_roster_hash'],
+        $close['reconciliation'], $close['certificate_id'], $close['signature'],
+    );
+    requireProof($close['reconciliation']['mapping_sha256'] === $mappingHash
+        && count($close['accepted_serials']) === 1, 'Closed voting run does not match the approved mapping.');
+    $accepted = $close['accepted_serials'][0];
+    requireProof(preg_match('/\ASINIPIAN-VOTING-[A-F0-9]{32}-00[12]\z/', $accepted) === 1, 'Invalid accepted serial.');
+    $paths = [$root.'/worm/pdf/'.$accepted.'.pdf'];
+    if ($close['reconciliation']['spoiled'] === 1) {
+        $paths[] = dirname($root).'/1/blank-ballot.pdf';
+    }
+    $paths[] = $paths[0];
+    requireProof(is_dir($root.'/ledger') && is_dir($root.'/worm'), 'Frozen evidence is unavailable.');
+    $reconciler = new ReconcileScannedBallots($codec, new ZbarPdfQrScanner, new FilesystemAcceptanceLedger($root.'/ledger'),
+        new FilesystemWormStore($root.'/worm'), new DeterministicRecordVerifier, new DeterministicPdfSignatureProvider);
+    $scan = $reconciler->execute($paths, $context, $certificate, array_values($contests),
+        hash('sha256', CanonicalJson::encode($style['contests'])), hash('sha256', $public));
+    unset($scan['election_return']);
+    $scan['close_certificate_sha256'] = $certificate->hash();
+    $scan['reconciled'] = $scan['reconciled'] && $scan['accepted_count'] === 1 && $scan['scanned_count'] === 1
+        && array_column($scan['events'], 'classification') === ($close['reconciliation']['spoiled'] === 1
+            ? ['verified', 'unreadable', 'duplicate_exact'] : ['verified', 'duplicate_exact']);
+    requireProof(preg_match('/\A[a-f0-9]{32}\z/', $argv[5] ?? '') === 1, 'Invalid scan run reference.');
+    writeProofFile($root.'/scan-'.$argv[5].'.json', CanonicalJson::encode($scan));
+    exit;
+}
 $qr = new StandardQrCode(new ZbarPngQrCodeDecoder);
 $materializer = new class($report['obt_pdf'], $mapPath, $root, $qr) implements PdfMaterializer
 {

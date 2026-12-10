@@ -88,6 +88,28 @@ final class SinipianVoting
         return $data;
     }
 
+    public function scan(array $state): array
+    {
+        $id = bin2hex(random_bytes(16));
+        $this->worker('scan', $state, [$state['closure']['certificate_sha256'], $id]);
+        $path = $this->directory($state)."/scan-{$id}.json";
+        abort_unless(is_readable($path), 503, 'The scan report was not saved.');
+        $report = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($report['close_certificate_sha256'] === $state['closure']['certificate_sha256'], 409, 'The scan report does not match the closed ledger.');
+
+        return [
+            'reference' => $id,
+            'reconciled' => $report['reconciled'],
+            'accepted' => $report['accepted_count'],
+            'verified' => $report['scanned_count'],
+            'events' => array_map(fn (array $event) => [
+                'serial' => $event['ballot_serial'],
+                'classification' => $event['classification'],
+            ], $report['events']),
+            'tally' => $report['reconciled'] ? $report['provisional_tally'] : [],
+        ];
+    }
+
     public function serial(array $state): string
     {
         return 'SINIPIAN-VOTING-'.strtoupper(str_replace('-', '', $state['id'])).'-00'.$state['attempt'];
@@ -105,7 +127,13 @@ final class SinipianVoting
         abort_unless(is_readable($script) && is_readable($source), 503, 'The demo ballot worker or vetted inputs are not mounted.');
         $siblingCli = preg_replace('/-fpm$/', '', PHP_BINARY);
         $php = config('ems.sinipian_voting_php') ?: (is_executable($siblingCli) ? $siblingCli : 'php');
-        $result = Process::timeout(60)->env(['BALLOT_PDF_NODE' => config('ems.obt_node')])->input($input)->run([
+        $environment = ['BALLOT_PDF_NODE' => config('ems.obt_node')];
+        if ($mode === 'scan') {
+            if ($path = config('ems.reference_demo.tool_path')) {
+                $environment['PATH'] = $path;
+            }
+        }
+        $result = Process::timeout(60)->env($environment)->input($input)->run([
             $php, $script, $mode, $source, $this->directory($state), ...$arguments,
         ]);
         abort_unless($result->successful(), $mode === 'accept' ? 422 : 503, $mode === 'accept'

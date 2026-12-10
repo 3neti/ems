@@ -1,5 +1,21 @@
 # EMS Implementation Status
 
+## Sinipian Scan and Tally Exercise
+
+After the interactive close, the named workspace invokes ballot-pdf's
+strict scanner on the saved accepted PDF. The demo also tries the spoiled
+copy and a duplicate of the accepted PDF. Only the verified serial in
+the frozen ledger contributes candidate totals. Missing or conflicting
+evidence withholds the tally and a distinct private scan report is
+retained for each attempt. This slice does not issue an Election Return.
+
+The strict verifier loads through EMS Composer dependencies. Fresh checkouts
+need the locked ballot-pdf revision `d526e29` in the standard sibling
+package layout, the mounted Sinipian inputs, and Poppler (`pdftoppm`) and
+ZBar (`zbarimg`) on the worker path. Signed-in Chrome verified one counted
+ballot, an unreadable spoiled copy, and a duplicate without a second count.
+The verified replay is unchanged.
+
 ## Sinipian Close Polls Exercise
 
 The isolated voting exercise now accepts a fresh, self-declared BEI close

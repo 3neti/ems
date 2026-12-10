@@ -1,12 +1,14 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
+const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
 const issue = useForm({});
 const redeem = useForm({ control: '' });
 const spoil = useForm({ full_name: '', mobile: '', role: '', pin: '' });
 const attest = () => spoil.post(props.status === 'accepted' ? props.actions.close : props.actions.spoil, { onSuccess: () => spoil.reset(), onFinish: () => spoil.reset('pin') });
 const accept = useForm({ pdf: null });
+const scanBallots = useForm({});
+const classifications = { verified: 'Verified and counted', unreadable: 'No readable QR; not counted', duplicate_exact: 'Duplicate; not counted', conflicting: 'Conflicting evidence', invalid_scan: 'Invalid scan', wrong_context: 'Wrong election context', unaccepted: 'Not in the frozen set' };
 const field = 'rounded border border-stone-500 bg-stone-900 p-2';
 const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 px-4 py-2 disabled:opacity-50';
 </script>
@@ -70,6 +72,33 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                     <dt>Accepted</dt><dd>{{ closure.accepted }}</dd>
                     <dt>Close certificate SHA-256</dt><dd class="break-all"><code>{{ closure.certificate_sha256 }}</code></dd>
                 </dl>
+            </section>
+            <section v-if="closure" class="mt-5 grid gap-3 border-t border-stone-600 pt-4">
+                <h2 class="text-lg font-semibold">Scan and Tally</h2>
+                <button type="button" :class="button" :disabled="scanBallots.processing" @click="scanBallots.post(actions.scan)">
+                    {{ scanBallots.processing ? 'Scanning saved PDFs' : scan ? 'Scan again' : 'Scan saved PDFs' }}
+                </button>
+                <template v-if="scan">
+                    <p role="status" :class="scan.reconciled ? 'text-teal-200' : 'text-red-300'">
+                        {{ scan.reconciled ? 'Scan tally reconciled' : 'Scan does not reconcile; tally withheld' }}.
+                        {{ scan.verified }} / {{ scan.accepted }} accepted ballots verified.
+                    </p>
+                    <table class="w-full table-fixed border-collapse text-left">
+                        <caption class="pb-2 text-left">Scan events</caption>
+                        <thead><tr class="border-b border-stone-600"><th scope="col" class="p-2">PDF</th><th scope="col" class="p-2">Result</th></tr></thead>
+                        <tbody><tr v-for="(event, index) in scan.events" :key="index" class="border-b border-stone-700">
+                            <td class="break-all p-2">{{ event.serial ?? 'No verified serial' }}</td>
+                            <td class="p-2">{{ classifications[event.classification] ?? event.classification }}</td>
+                        </tr></tbody>
+                    </table>
+                    <table v-if="scan.reconciled" class="w-full table-fixed border-collapse text-left">
+                        <caption class="pb-2 text-left">Reconciled scan tally</caption>
+                        <thead><tr class="border-b border-stone-600"><th scope="col" class="p-2">Candidate code</th><th scope="col" class="w-20 p-2 text-right">Votes</th></tr></thead>
+                        <tbody><tr v-for="(votes, code) in scan.tally" :key="code" class="border-b border-stone-700">
+                            <td class="break-all p-2">{{ code }}</td><td class="p-2 text-right">{{ votes }}</td>
+                        </tr></tbody>
+                    </table>
+                </template>
             </section>
         </section>
     </main>
