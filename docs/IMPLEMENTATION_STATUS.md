@@ -1,5 +1,24 @@
 # EMS Implementation Status
 
+## Sinipian Election Return Exercise
+
+After Scan and Tally reconciles, the named operator can generate a demonstration
+Election Return. The worker reads the hash-pinned scan report and checks the
+frozen close certificate and active election context. It writes the canonical
+Return JSON and its PDF derivative in private per-run storage. The PDF contains
+an Ed25519-signed Truth QR, using fragments when needed. Poppler and ZBar read
+the QR from the saved PDF; the worker checks the signature against the key it
+generated for this return, then compares the election, cluster, mapping, accepted
+ballot count, totals and hashes before the PDF is made available. A rescan clears
+the displayed Return, and the download refuses a changed PDF.
+
+This is a single-ballot demonstration with an ephemeral demo signing key,
+not official certification or a commissioned trust roster. The verified replay
+and its artifacts are unchanged. The rehearsal feature suite passed (11 tests,
+352 assertions), and the production frontend build passed. Signed-in Chrome acceptance passed: the saved PDF opened, and both QR parts
+reassembled and verified for cluster 10270021, with one accepted ballot and
+one vote for RND-2025-NATIONAL-SENATOR-001.
+
 ## Sinipian Scan and Tally Exercise
 
 After the interactive close, the named workspace invokes ballot-pdf's

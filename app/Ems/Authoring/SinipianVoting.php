@@ -99,6 +99,7 @@ final class SinipianVoting
 
         return [
             'reference' => $id,
+            'sha256' => hash_file('sha256', $path),
             'reconciled' => $report['reconciled'],
             'accepted' => $report['accepted_count'],
             'verified' => $report['scanned_count'],
@@ -108,6 +109,29 @@ final class SinipianVoting
             ], $report['events']),
             'tally' => $report['reconciled'] ? $report['provisional_tally'] : [],
         ];
+    }
+
+    public function generateReturn(array $state): array
+    {
+        $scan = $state['scan'] ?? [];
+        abort_unless(($scan['reconciled'] ?? false) && isset($scan['sha256']), 409, 'Run a verified scan tally first.');
+        $id = bin2hex(random_bytes(16));
+        $this->worker('return', $state, [$state['closure']['certificate_sha256'], $scan['reference'], $scan['sha256'], $id]);
+        $proof = json_decode(file_get_contents($this->directory($state)."/return-{$id}/read-back.json"), true, flags: JSON_THROW_ON_ERROR);
+        abort_unless($proof['source_scan_sha256'] === $scan['sha256'] && $proof['read_back']['truth_signature_valid'] === true, 503);
+
+        return ['reference' => $id, 'pdf_sha256' => $proof['pdf_sha256'], 'return_sha256' => $proof['return_sha256'],
+            'qr_parts' => $proof['qr_parts'], 'source_scan_sha256' => $scan['sha256']];
+    }
+
+    public function returnPdf(array $state): string
+    {
+        $record = $state['election_return'] ?? [];
+        abort_unless(isset($record['reference']) && $record['source_scan_sha256'] === ($state['scan']['sha256'] ?? null), 404);
+        $path = $this->directory($state).'/return-'.$record['reference'].'/election-return.pdf';
+        abort_unless(is_file($path) && hash_file('sha256', $path) === $record['pdf_sha256'], 409, 'Verified Election Return PDF changed.');
+
+        return $path;
     }
 
     public function serial(array $state): string
@@ -128,7 +152,7 @@ final class SinipianVoting
         $siblingCli = preg_replace('/-fpm$/', '', PHP_BINARY);
         $php = config('ems.sinipian_voting_php') ?: (is_executable($siblingCli) ? $siblingCli : 'php');
         $environment = ['BALLOT_PDF_NODE' => config('ems.obt_node')];
-        if ($mode === 'scan') {
+        if (in_array($mode, ['scan', 'return'], true)) {
             if ($path = config('ems.reference_demo.tool_path')) {
                 $environment['PATH'] = $path;
             }

@@ -32,15 +32,28 @@ final class EmsVotingController extends Controller
             'receipt' => $state['receipt'] ?? null,
             'closure' => $state['closure'] ?? null,
             'scan' => ($state['status'] ?? null) === 'closed' ? ($state['scan'] ?? null) : null,
+            'electionReturn' => ($state['status'] ?? null) === 'closed' ? ($state['election_return'] ?? null) : null,
+            'returnUrl' => route('ems.workspace.voting.return', absolute: false),
             'control' => $state && $state['status'] === 'issued' && is_string($code) ? Crypt::decryptString($code) : null,
             'roles' => RecordSinipianFtsSeal::Roles,
             'workspaceUrl' => route('ems.workspace', absolute: false),
             'openingUrl' => route('ems.workspace.opening', absolute: false),
             'ballotUrl' => route('ems.workspace.voting.ballot', absolute: false),
-            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan'])->mapWithKeys(fn (string $action) => [
+            'actions' => collect(['issue', 'redeem', 'spoil', 'accept', 'close', 'scan', 'return'])->mapWithKeys(fn (string $action) => [
                 $action => route('ems.workspace.voting.store', ['action' => $action], false),
             ])->all(),
         ]);
+    }
+
+    public function electionReturn(Request $request, SinipianVoting $voting): BinaryFileResponse
+    {
+        $operator = $this->requireDemo($request);
+        $opening = $request->session()->get('ems.voting_opening_id');
+        $voting->verifyOpening($opening, $operator);
+        $state = $this->state($request, $opening);
+        abort_unless(($state['status'] ?? null) === 'closed', 404);
+
+        return response()->file($voting->returnPdf($state), ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
     }
 
     public function ballot(Request $request, SinipianVoting $voting): BinaryFileResponse
@@ -109,6 +122,10 @@ final class EmsVotingController extends Controller
         } elseif ($action === 'scan') {
             abort_unless($status === 'closed', 409, 'Close Polls before scanning.');
             $state['scan'] = $voting->scan($state);
+            unset($state['election_return']);
+        } elseif ($action === 'return') {
+            abort_unless($status === 'closed', 409, 'Close Polls before generating the Election Return.');
+            $state['election_return'] = $voting->generateReturn($state);
         } else {
             abort_unless($action === 'accept' && $status === 'redeemed', 409);
             $validator = Validator::make($request->only('pdf'), ['pdf' => ['required', 'file', 'mimes:pdf', 'max:8192']]);

@@ -63,7 +63,7 @@ function proofRenderer(string ...$arguments): void
 }
 
 [$mode, $reportPath, $root] = array_pad(array_slice($argv, 1), 3, '');
-requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept', 'scan'], true) && $root !== '', 'Expected issue, open, accept or scan with EMS report and run directory.');
+requireProof(PHP_SAPI === 'cli' && in_array($mode, ['issue', 'open', 'accept', 'scan', 'return'], true) && $root !== '', 'Expected a voting proof action with EMS report and run directory.');
 $report = readProofJson($reportPath);
 $bundle = dirname($report['obt_pdf']);
 $manifest = readProofJson($bundle.'/manifest.json');
@@ -174,7 +174,7 @@ $candidateCodes = new class($codeToContest) implements CandidateCodes
         return $out;
     }
 };
-$pair = $mode === 'scan' ? null : sodium_crypto_sign_keypair();
+$pair = in_array($mode, ['scan', 'return'], true) ? null : sodium_crypto_sign_keypair();
 $public = $pair === null ? base64_decode(trim(file_get_contents($root.'/demo-public-key.txt')), true) : sodium_crypto_sign_publickey($pair);
 requireProof(is_string($public) && strlen($public) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES, 'Invalid demo ballot key.');
 $keys = new class($pair, $public) implements SigningKeyProvider, TrustedPublicKeyResolver
@@ -208,6 +208,10 @@ $codec = new class($signed) implements BallotPayloadCodec
         return $this->signed->decode((new SignedBallotPayloadEnvelope)->unwrap($scans[0]));
     }
 };
+if ($mode === 'return') {
+    require __DIR__.'/sinipian-return.php';
+    exit;
+}
 if ($mode === 'scan') {
     requireProof(class_exists(ReconcileScannedBallots::class), 'Strict scan reconciliation is not installed.');
     $certificateFile = $root.'/worm/closure/election-close.json';
@@ -232,11 +236,13 @@ if ($mode === 'scan') {
         new FilesystemWormStore($root.'/worm'), new DeterministicRecordVerifier, new DeterministicPdfSignatureProvider);
     $scan = $reconciler->execute($paths, $context, $certificate, array_values($contests),
         hash('sha256', CanonicalJson::encode($style['contests'])), hash('sha256', $public));
-    unset($scan['election_return']);
     $scan['close_certificate_sha256'] = $certificate->hash();
     $scan['reconciled'] = $scan['reconciled'] && $scan['accepted_count'] === 1 && $scan['scanned_count'] === 1
         && array_column($scan['events'], 'classification') === ($close['reconciliation']['spoiled'] === 1
             ? ['verified', 'unreadable', 'duplicate_exact'] : ['verified', 'duplicate_exact']);
+    if (! $scan['reconciled']) {
+        $scan['election_return'] = null;
+    }
     requireProof(preg_match('/\A[a-f0-9]{32}\z/', $argv[5] ?? '') === 1, 'Invalid scan run reference.');
     writeProofFile($root.'/scan-'.$argv[5].'.json', CanonicalJson::encode($scan));
     exit;

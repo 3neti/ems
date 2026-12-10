@@ -1,13 +1,14 @@
 <script setup>
 import { Link, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
+const props = defineProps({ opening: String, status: String, serial: String, receipt: Object, closure: Object, scan: Object, electionReturn: Object, returnUrl: String, control: String, roles: Object, workspaceUrl: String, openingUrl: String, ballotUrl: String, actions: Object });
 const issue = useForm({});
 const redeem = useForm({ control: '' });
 const spoil = useForm({ full_name: '', mobile: '', role: '', pin: '' });
 const attest = () => spoil.post(props.status === 'accepted' ? props.actions.close : props.actions.spoil, { onSuccess: () => spoil.reset(), onFinish: () => spoil.reset('pin') });
 const accept = useForm({ pdf: null });
 const scanBallots = useForm({});
+const generateReturn = useForm({});
 const classifications = { verified: 'Verified and counted', unreadable: 'No readable QR; not counted', duplicate_exact: 'Duplicate; not counted', conflicting: 'Conflicting evidence', invalid_scan: 'Invalid scan', wrong_context: 'Wrong election context', unaccepted: 'Not in the frozen set' };
 const field = 'rounded border border-stone-500 bg-stone-900 p-2';
 const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 px-4 py-2 disabled:opacity-50';
@@ -75,7 +76,7 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
             </section>
             <section v-if="closure" class="mt-5 grid gap-3 border-t border-stone-600 pt-4">
                 <h2 class="text-lg font-semibold">Scan and Tally</h2>
-                <button type="button" :class="button" :disabled="scanBallots.processing" @click="scanBallots.post(actions.scan)">
+                <button type="button" :class="button" :disabled="scanBallots.processing || generateReturn.processing" @click="scanBallots.post(actions.scan)">
                     {{ scanBallots.processing ? 'Scanning saved PDFs' : scan ? 'Scan again' : 'Scan saved PDFs' }}
                 </button>
                 <template v-if="scan">
@@ -99,6 +100,16 @@ const button = 'justify-self-start rounded border border-teal-400 bg-stone-800 p
                         </tr></tbody>
                     </table>
                 </template>
+            </section>
+            <section v-if="scan?.reconciled" class="mt-5 grid gap-3 border-t border-stone-600 pt-4">
+                <h2 class="text-lg font-semibold">Election Return</h2>
+                <template v-if="electionReturn">
+                    <p role="status" class="text-teal-200">Truth QR read-back verified: precinct and totals match.</p>
+                    <a :href="returnUrl" target="_blank" rel="noopener" class="text-teal-200 underline">Open verified Election Return PDF</a>
+                </template>
+                <button v-else type="button" :class="button" :disabled="generateReturn.processing || scanBallots.processing" @click="generateReturn.post(actions.return)">
+                    {{ generateReturn.processing ? 'Generating and verifying' : 'Generate Election Return' }}
+                </button>
             </section>
         </section>
     </main>

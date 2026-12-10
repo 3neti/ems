@@ -285,12 +285,30 @@ it('attests spoilage, accepts one replacement, and freezes the reconciled ledger
     $disk->delete($pdfPath);
     $this->post($url.'/scan')->assertRedirect($url);
     expect(session('ems.voting_state.scan'))->toMatchArray(['reconciled' => false, 'verified' => 0, 'tally' => []]);
+    $this->post($url.'/return')->assertConflict();
+    $this->get($url.'/return')->assertNotFound();
     $disk->put($pdfPath, $pdfBytes);
     $this->post($url.'/scan')->assertRedirect($url);
     $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
         ->where('scan.reconciled', true)->where('scan.accepted', 1)->where('scan.verified', 1)
         ->where('scan.events.0.classification', 'verified')->where('scan.events.1.classification', 'unreadable')
         ->where('scan.events.2.classification', 'duplicate_exact')->where('scan.tally', [$candidate => 1]));
+    $scan = session('ems.voting_state.scan');
+    $scanPath = $directory.'/2/scan-'.$scan['reference'].'.json';
+    $scanBytes = $disk->get($scanPath);
+    $disk->put($scanPath, $scanBytes.' ');
+    $this->post($url.'/return')->assertStatus(503);
+    $disk->put($scanPath, $scanBytes);
+    $this->post($url.'/return')->assertRedirect($url);
+    $return = session('ems.voting_state.election_return');
+    $returnDirectory = $directory.'/2/return-'.$return['reference'];
+    $readBack = json_decode($disk->get($returnDirectory.'/read-back.json'), true, flags: JSON_THROW_ON_ERROR);
+    expect($readBack['read_back'])->toMatchArray(['election_id' => '2025NLE', 'precinct_id' => '10270021',
+        'accepted_ballots' => 1, 'candidate_code_totals' => [$candidate => 1], 'truth_signature_valid' => true]);
+    expect($readBack['source_scan_sha256'])->toBe($scan['sha256']);
+    $this->get($url.'/return')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $disk->put($returnDirectory.'/election-return.pdf', 'changed');
+    $this->get($url.'/return')->assertConflict();
     expect($disk->get($directory.'/2/ledger/.closed.json'))->toBe($certificate);
     $this->assertSame(3, session('ems.sinipian_replay'));
 });

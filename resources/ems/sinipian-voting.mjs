@@ -29,6 +29,38 @@ const mark = (pdf, codes) => {
 };
 
 switch (action) {
+case 'return': {
+    const details = JSON.parse(readFileSync(source));
+    const pdf = await PDFDocument.create();
+    pdf.setCreationDate(fixedDate);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const header = title => {
+        const page = pdf.addPage([595, 842]);
+        page.drawText(title, { x: 48, y: 782, size: 22, font: bold });
+        page.drawText(`Sinipian | Cluster ${details.precinct_id} | Election ${details.election_id}`, { x: 48, y: 752, size: 12, font });
+        page.drawText('HISTORICAL DEMONSTRATION - NOT AN OFFICIAL RETURN', { x: 48, y: 728, size: 11, font: bold });
+        return page;
+    };
+    let page = header('Election Return');
+    page.drawText(`Accepted ballots verified: ${details.accepted_ballots}`, { x: 48, y: 690, size: 14, font: bold });
+    let y = 652;
+    for (const [code, total] of Object.entries(details.tally)) {
+        if (y < 56) {
+            page = header('Election Return (continued)');
+            y = 682;
+        }
+        page.drawText(code, { x: 48, y, size: 12, font });
+        page.drawText(String(total), { x: 470, y, size: 12, font });
+        y -= 22;
+    }
+    for (const [index, path] of args.entries()) {
+        page = header(`Election Return Truth QR ${index + 1} / ${args.length}`);
+        page.drawImage(await pdf.embedPng(readFileSync(path)), { x: 97, y: 235, width: 400, height: 400 });
+    }
+    await save(pdf);
+    break;
+}
 case 'bind': {
     const pdf = await open(source);
     checkboxes(pdf);
@@ -87,5 +119,5 @@ case 'finalize': {
     break;
 }
 default:
-    throw new Error('Expected bind, mark, read, or finalize');
+    throw new Error('Expected bind, mark, read, finalize, or return');
 }
