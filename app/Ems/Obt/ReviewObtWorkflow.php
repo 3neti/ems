@@ -111,6 +111,9 @@ final readonly class ReviewObtWorkflow
         }
         if (($request['profile'] ?? null) === RenderFullFaceReviewedDemo::PROFILE) {
             RenderFullFaceReviewedDemo::assertScope($resolved->definition, $request['cluster_id']);
+            if ($request['cluster_id'] === '39010001') {
+                RenderFullFaceReviewedDemo::assertContestStyle($resolved->definition, $request['cluster_id']);
+            }
             RenderFullFaceReviewedDemo::assertMapping($resolved->definition, $mapping, $request['cluster_id']);
             $reference = config('ems.reference_ballot_faces.2025NLE.'.$request['cluster_id']);
             $identity = CanonicalJson::encode(app(GenerateReferenceBallotDemo::class)->choice());

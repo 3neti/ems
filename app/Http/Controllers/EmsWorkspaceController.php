@@ -90,7 +90,7 @@ final class EmsWorkspaceController extends Controller
     private function canGenerateReferenceDemo(?object $revision, ?object $source, ?array $reference): bool
     {
         return $reference !== null && $revision?->state === 'validated'
-            && $revision->election_code === '2025NLE' && in_array($source?->cluster_id, ['10270021', '10270003'], true);
+            && $revision->election_code === '2025NLE' && in_array($source?->cluster_id, ['10270021', '10270003', '39010001'], true);
     }
 
     public function referenceBallot(string $id, Request $request, AuthoringStore $store): \Illuminate\Http\Response

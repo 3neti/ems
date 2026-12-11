@@ -81,6 +81,10 @@ Named-workspace preview, demo approval and package binding passed for cluster
 10270003 using the same full-face BDT. This does not satisfy the independent
 electoral review gate.
 
+ADR-0008 adds Manila First District as a third scoped demo. The same full-face
+BDT generated six Manila contests and 269 controls; all five prepared packages
+were verified against the demo-approved OBT and mapping for cluster 39010001.
+
 Next: resume the main EMS track with one bounded jurisdiction using
 independently reviewed electoral inputs. Verify the named workspace path
 from OBT preview and approval to precinct packages bound to the approved

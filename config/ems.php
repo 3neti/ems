@@ -10,6 +10,12 @@ return [
     'obt_review_root' => env('EMS_OBT_REVIEW_ROOT', storage_path('app/ems/obt-reviews')),
     'obt_node' => env('EMS_OBT_NODE', 'node'),
     'input_sets' => [
+        'manila-first-district-historical-demo' => [
+            'label' => 'Manila 1st District historical demonstration',
+            'election_id' => '2025NLE',
+            'cluster_id' => '39010001',
+            'root' => storage_path('app/ems-inputs/manila-first-district-historical'),
+        ],
         'sinipian-historical-demo' => [
             'label' => 'Sinipian historical demonstration',
             'election_id' => '2025NLE',
@@ -31,6 +37,19 @@ return [
     ],
     'reference_ballot_faces' => [
         '2025NLE' => [
+            '39010001' => [
+                'label' => 'Barangay 1, Manila 1st District',
+                'case_id' => 'MANILA-1ST-DISTRICT-39010001',
+                'input_set' => 'manila-first-district-historical-demo',
+                'bundle' => storage_path('app/ems-inputs/manila-first-district-full-face'),
+                'path' => storage_path('app/ems-inputs/ballot-faces/manila-39010001-demo.pdf'),
+                'page_prefix' => 'manila-39010001',
+                'sha256' => '015b66e348f54eebd71024d1169d2b21ff03fdd8bd70d3131291116f05ffc819',
+                'page_sha256' => [
+                    1 => 'f8ca3796ed6575db7d05b7a8bf9156baf2584a61cd317233effcbd9a9fe6fc53',
+                    2 => '650522d055092246cde44ed08aa3ca92a5250bfbde5d0e544a177e766f11598e',
+                ],
+            ],
             '10270003' => [
                 'label' => 'Antipolo, Santa Teresita',
                 'case_id' => 'SANTA-TERESITA-ANTIPOLO-10270003',

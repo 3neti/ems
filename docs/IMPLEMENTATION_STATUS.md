@@ -10,6 +10,29 @@ The 565-ballot storage figures are measured reference values, not estimates
 for the current one-ballot run. There is no cleanup endpoint or deletion
 behavior. No full-turnout run was launched and the verified replay is unchanged.
 
+## Manila First District Full-Face Demo
+
+ADR-0008 is accepted and implemented. Named demo revision
+`b14539f5-d125-4f21-b4c2-1abaa24af93f` generated and approved bundle
+`b318a51a54bdeaaaafd25753059e368519045265e5edd1fd3d3ecbe077cf08d5` using
+the same full-face BDT v1.0.0. The pinned Manila style has six contests and
+269 controls, with no provincial contests. Both generated preview images
+matched their pinned hashes. The named authoring and compilation services
+verified all five stored packages for 39010001 against the PDF, mapping, and
+demo approval. This run used the named application services rather than a
+browser walkthrough.
+
+The local mounts under `storage/app/ems-inputs` are
+`manila-first-district-full-face` (shared BDT and pinned Manila style and
+mapping), `manila-first-district-historical` (demo jurisdiction source,
+rules, registry), and `ballot-faces/manila-39010001-*` (reference PDF and
+two pages from the BDT scenario). Candidate and rule inputs are derived
+from the reference ballot for demonstration only, not an independent review.
+
+The BDT scenario passed nine checks, qpdf passed, and 77 mapping and
+compilation tests passed (465 assertions). Existing Sinipian and Antipolo
+approval artifacts matched their recorded hashes; the replay stayed untouched.
+
 ## Antipolo Full-Face Demo
 
 ADR-0007 is accepted and implemented. Named demo revision
